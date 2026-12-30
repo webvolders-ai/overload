@@ -26,8 +26,7 @@ export function config(ex, ov = {}, settings = {}) {
   const type = ov.type || ex.t;
   const unit = ov.unit || settings.unit || 'kg';
   const c = !!ex.c;
-  let lo = c ? 6 : 8, hi = c ? 10 : 15;
-  if (ex.m === 'Onderarmen' && !c) { lo = 12; hi = 30; }
+  let lo = c ? 6 : 8, hi = c ? 10 : 12; // nooit meer dan 12 reps, compound niet meer dan 10
   if (type === 'tm' || type === 'wt') { lo = 30; hi = 60; }
   if (type === 'wd') { lo = 20; hi = 40; }
   const step = (unit === 'lb' ? STEPS_LB : STEPS)[ex.e] || (unit === 'lb' ? 5 : 2.5);
@@ -71,10 +70,24 @@ export function volume(type, sets) {
   return sets.reduce((a, s) => a + (s.t === 'w' ? 0 : (s.kg || 0) * (s.reps || 0)), 0);
 }
 
+// De volgende stap omhoog vanaf een set waarin je de bovenkant haalde. Null als het niet zwaarder kan.
+// Er komt altijd gewicht bij, ook als de stap groot is. Dan zakt het aantal reps mee, tot minimaal 5.
+export function raise(cfg, s) {
+  const { lo, hi, step, unit, type } = cfg, w = toUnit(s.kg || 0, unit), K = (v) => fromUnit(r2(v), unit);
+  if (type === 'as') { if (!(w > 0)) return null; const nw = Math.max(0, w - step); return { kg: K(nw), add: r2(nw - w), reps: Math.max(lo, hi - 2), min: lo, big: false }; }
+  if (type === 'bw') return { kg: K(w + step), add: step, reps: Math.max(lo, hi - 2), min: lo, big: false };
+  if (type !== 'wr') return null;
+  if (!(w > 0)) return { kg: K(step), add: step, reps: lo, min: Math.min(lo, 5), big: false };
+  // ongeveer 5 procent erbij, 10 procent als je ruim boven je doel zat, altijd minstens één stap
+  const inc = Math.max(step, s.reps >= hi + 3 ? r2(Math.floor((w * 0.1) / step + 1e-9) * step) : roundTo(w * 0.05, step));
+  const pred = Math.floor(30 * (e1rm(w, s.reps) / (w + inc) - 1) + 1e-9), min = pred >= lo ? lo : Math.min(lo, Math.max(5, pred));
+  return { kg: K(w + inc), add: inc, reps: clamp(pred, min, hi), min, big: pred < lo };
+}
+
 /* Progressive overload.
    history: eerdere sessies van deze oefening, nieuwste eerst: [{date, sets}]
    Geeft per werkset een doel terug, plus waarom.
-   kind: nieuw | reps | gewicht | herhaal | cardio */
+   kind: nieuw | reps | gewicht | max | herhaal | cardio | tijd | afstand */
 export function plan(cfg, history, nSets, now = Date.now()) {
   const hist = history.map((h) => ({ date: h.date, sets: h.sets.filter(isWork) })).filter((h) => h.sets.length);
   const n = Math.max(1, nSets);
@@ -88,33 +101,24 @@ export function plan(cfg, history, nSets, now = Date.now()) {
 
   if (cfg.type === 'cd') return { kind: 'cardio', sets: make(copy), stall: false };
   // Na drie weken of langer pauze eerst terug naar je oude niveau
-  if (now - hist[0].date > 21 * DAY) return { kind: 'herhaal', sets: make(copy), stall: false, days: Math.floor((now - hist[0].date) / DAY) };
+  if (now - hist[0].date > 21 * DAY) return { kind: 'herhaal', sets: make((s) => { const o = copy(s); if (o.reps > cfg.hi) o.reps = cfg.hi; return o; }), stall: false, days: Math.floor((now - hist[0].date) / DAY) };
 
   const { lo, hi, step, unit } = cfg;
   const U = (kg) => toUnit(kg || 0, unit), K = (v) => fromUnit(r2(v), unit);
 
-  if (cfg.type === 'wr') {
-    const w = U(first.kg), reps = first.reps || 0;
-    const far = reps >= hi + 3;
-    // ongeveer 5 procent erbij, 10 procent als je ruim boven je doel zat, altijd minstens één stap
-    const inc = Math.max(step, far ? r2(Math.floor((w * 0.1) / step + 1e-9) * step) : roundTo(w * 0.05, step));
-    const bigStep = w > 0 && inc / w > 0.101;
-    if (w > 0 && reps >= hi && (!bigStep || far)) {
-      const nw = r2(w + inc);
-      const pred = Math.floor(30 * (e1rm(w, reps) / nw - 1) + 1e-9);
-      return { kind: 'gewicht', add: inc, stall, sets: make((_, i) => ({ kg: K(nw), reps: clamp(pred - i, lo, hi) })) };
-    }
-    return { kind: 'reps', stall, bigStep: bigStep && reps >= hi, sets: make((s, i) => (i < firstAt && (s.kg || 0) < (first.kg || 0) ? { kg: first.kg, reps: reps + 1 } : { kg: s.kg, reps: (s.reps || 0) + 1 })) };
+  if (['wr', 'bw', 'as'].includes(cfg.type)) {
+    const up = (first.reps || 0) >= hi ? raise(cfg, first) : null;
+    if (up) return { kind: 'gewicht', add: up.add, big: up.big, stall, sets: make((_, i) => ({ kg: up.kg, reps: Math.max(up.min, up.reps - i) })) };
+    if ((first.reps || 0) >= hi) return { kind: 'max', stall: false, sets: make((s) => ({ ...copy(s), reps: hi })) };
+    return { kind: 'reps', stall, sets: make((s, i) => {
+      if (cfg.type === 'wr' && i < firstAt && (s.kg || 0) < (first.kg || 0)) return { kg: first.kg, reps: first.reps + 1 };
+      // Een lichtere set waarin je de grens al haalde gaat ook omhoog, maar niet boven je beste set uit
+      const r = (s.reps || 0) >= hi ? raise(cfg, s) : null;
+      if (r) return { kg: cfg.type === 'as' ? Math.max(r.kg, first.kg || 0) : Math.min(r.kg, first.kg || 0), reps: r.reps };
+      return { ...(s.kg != null && (s.kg || cfg.type !== 'bw') ? { kg: s.kg } : cfg.type === 'as' ? { kg: 0 } : {}), reps: Math.min(hi, (s.reps || 0) + 1) };
+    }) };
   }
-  if (cfg.type === 'bw') {
-    if ((first.reps || 0) >= hi) { const nw = K(U(first.kg) + step); return { kind: 'gewicht', add: step, stall, sets: make((_, i) => ({ kg: nw, reps: Math.max(lo, hi - 2 - i) })) }; }
-    return { kind: 'reps', stall, sets: make((s) => ({ ...(s.kg ? { kg: s.kg } : {}), reps: (s.reps || 0) + 1 })) };
-  }
-  if (cfg.type === 'as') {
-    if ((first.reps || 0) >= hi && first.kg > 0) { const nw = K(Math.max(0, U(first.kg) - step)); return { kind: 'gewicht', add: r2(U(nw) - U(first.kg)), stall, sets: make((_, i) => ({ kg: nw, reps: Math.max(lo, hi - 2 - i) })) }; }
-    return { kind: 'reps', stall, sets: make((s) => ({ kg: s.kg || 0, reps: (s.reps || 0) + 1 })) };
-  }
-  if (cfg.type === 'rp') return { kind: 'reps', stall, sets: make((s) => ({ reps: (s.reps || 0) + 1 })) };
+  if (cfg.type === 'rp') return { kind: (first.reps || 0) >= hi ? 'max' : 'reps', stall: (first.reps || 0) < hi && stall, sets: make((s) => ({ reps: Math.min(hi, (s.reps || 0) + 1) })) };
   const plusSec = (x) => x + (x < 60 ? 5 : 10);
   if (cfg.type === 'tm') return { kind: 'tijd', stall, sets: make((s) => ({ sec: plusSec(s.sec || 0) })) };
   if (cfg.type === 'wt' && cfg.cap) return { kind: (first.sec || 0) >= hi ? 'max' : 'tijd', stall: false, sets: make((s) => ({ ...(s.kg ? { kg: s.kg } : {}), sec: Math.min(hi, plusSec(s.sec || 0)) })) };

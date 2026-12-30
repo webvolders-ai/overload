@@ -4,11 +4,22 @@ import { config, plan, odd, warmupCount, warmupSet, maskTime, parseTime, parseNu
 const bench = { t: 'wr', c: 1, e: 'Barbell', m: 'Borst' }, lat = { t: 'wr', c: 0, e: 'Dumbbell', m: 'Schouders' };
 const now = Date.now(), H = (...ses) => ses.map((s, i) => ({ date: now - (i + 1) * 7 * DAY, sets: s.map(([kg, reps]) => ({ t: 'n', kg, reps })) }));
 const c = config(bench);
-test('standaard uit het boek', () => { assert.deepEqual([c.lo, c.hi, c.rest, c.restW], [6, 10, 180, 90]); const d = config(lat); assert.deepEqual([d.lo, d.hi, d.rest], [8, 15, 120]); });
+test('standaard uit het boek', () => { assert.deepEqual([c.lo, c.hi, c.rest, c.restW], [6, 10, 180, 90]); const d = config(lat); assert.deepEqual([d.lo, d.hi, d.rest], [8, 12, 120]); });
 test('onder de top: elke set één rep erbij', () => { const p = plan(c, H([[80, 8], [80, 6]]), 2, now); assert.equal(p.kind, 'reps'); assert.deepEqual(p.sets, [{ kg: 80, reps: 9 }, { kg: 80, reps: 7 }]); });
 test('10 reps compound: gewicht omhoog, 5 procent', () => { const p = plan(c, H([[100, 10], [100, 8]]), 2, now); assert.equal(p.kind, 'gewicht'); assert.equal(p.add, 5); assert.deepEqual(p.sets, [{ kg: 105, reps: 8 }, { kg: 105, reps: 7 }]); });
 test('nooit meer dan 10 procent tenzij één stap', () => { for (let w = 25; w <= 200; w += 2.5) for (const r of [10, 11, 13, 20]) { const p = plan(c, H([[w, r]]), 1, now); assert.ok(p.kind === 'gewicht' && p.add / w <= 0.13, `${w} ${r} ${p.add}`); } });
-test('te grote stap: eerst meer reps', () => { const d = config(lat); let p = plan(d, H([[10, 15]]), 2, now); assert.equal(p.kind, 'reps'); assert.ok(p.bigStep); p = plan(d, H([[10, 18]]), 2, now); assert.equal(p.sets[0].kg, 12); });
+test('grote stap: toch omhoog, met minder reps', () => { const d = config(lat), p = plan(d, H([[10, 12]]), 2, now); assert.equal(p.kind, 'gewicht'); assert.ok(p.big); assert.deepEqual(p.sets, [{ kg: 12, reps: 5 }, { kg: 12, reps: 5 }]); });
+test('nooit een doel boven de grens', () => {
+  for (const t of ['wr', 'bw', 'as', 'rp']) for (const k of [0, 1]) for (const m of ['Borst', 'Onderarmen']) for (const e of ['Barbell', 'Dumbbell', 'Machine', 'Kabel', 'Lichaamsgewicht']) {
+    const d = config({ t, c: k, e, m }), max = k ? 10 : 12; assert.equal(d.hi, max);
+    for (const kg of [0, 5, 12, 30, 100]) for (let r = 1; r <= 30; r++) for (const r2 of [1, max, 25]) for (const kg2 of [kg, kg / 2]) for (const days of [7, 40]) {
+      const p = plan(d, [{ date: now - days * DAY, sets: [{ t: 'n', kg, reps: r }, { t: 'n', kg: kg2, reps: r2 }] }], 3, now), id = JSON.stringify([t, k, e, kg, r, kg2, r2, p]);
+      assert.ok(p.sets.every((s) => s.reps >= 1 && s.reps <= max), id);
+      if (t === 'wr' && days === 7 && kg > 0 && r >= max && kg2 < kg && r2 === 1) assert.ok(p.kind === 'gewicht' && p.sets.every((s) => s.kg > kg), id);
+    }
+  }
+});
+test('lichtere tweede set op de grens gaat ook omhoog', () => assert.deepEqual(plan(c, H([[80, 8], [60, 10]]), 2, now).sets, [{ kg: 80, reps: 9 }, { kg: 62.5, reps: 8 }]));
 test('extra set krijgt doel van laatste set', () => assert.equal(plan(c, H([[80, 8]]), 3, now).sets.length, 3));
 test('na pauze herhalen', () => { const p = plan(c, [{ date: now - 30 * DAY, sets: [{ t: 'n', kg: 80, reps: 10 }] }], 2, now); assert.equal(p.kind, 'herhaal'); assert.equal(p.sets[0].reps, 10); });
 test('stilstand', () => { assert.ok(plan(c, H([[80, 8]], [[80, 8]], [[80, 8]]), 2, now).stall); assert.ok(!plan(c, H([[80, 9]], [[80, 8]], [[80, 8]]), 2, now).stall); assert.ok(!plan(c, H([[82.5, 7]], [[82.5, 6]], [[80, 10]]), 2, now).stall); });
@@ -29,8 +40,8 @@ test('dead hang stopt bij de bovenkant', () => { const a = config({ t: 'wt', c: 
 test('zwaardere tweede set is het uitgangspunt', () => {
   const m = config({ t: 'wr', c: 1, e: 'Machine', m: 'Bovenrug' }), k = config({ t: 'wr', c: 1, e: 'Kabel', m: 'Lats' }), d = config({ t: 'wr', c: 0, e: 'Dumbbell', m: 'Biceps' });
   assert.deepEqual(plan(m, H([[50, 10], [55, 10]]), 2, now).sets, [{ kg: 60, reps: 6 }, { kg: 60, reps: 6 }]);
-  assert.deepEqual(plan(k, H([[15, 12], [20, 12]]), 2, now).sets, [{ kg: 20, reps: 13 }, { kg: 20, reps: 13 }]);
-  assert.deepEqual(plan(d, H([[8, 13], [10, 12]]), 2, now).sets, [{ kg: 10, reps: 13 }, { kg: 10, reps: 13 }]);
+  assert.deepEqual(plan(k, H([[15, 12], [20, 12]]), 2, now).sets, [{ kg: 22.5, reps: 7 }, { kg: 22.5, reps: 6 }]);
+  assert.deepEqual(plan(d, H([[8, 13], [10, 12]]), 2, now).sets, [{ kg: 12, reps: 5 }, { kg: 12, reps: 5 }]);
   assert.deepEqual(plan(m, H([[60, 8], [60, 8]]), 2, now).sets, [{ kg: 60, reps: 9 }, { kg: 60, reps: 9 }]);
   assert.deepEqual(plan(m, H([[60, 8], [50, 9]]), 2, now).sets, [{ kg: 60, reps: 9 }, { kg: 50, reps: 10 }]);
 });

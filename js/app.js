@@ -149,7 +149,7 @@ function hints(it, w, mode) {
   const c = { ...cfgOf(it.ex), type: it.type }, ex = exOf(it.ex), hist = historyOf(it.ex, w.start, w.id);
   const g = L.plan(c, hist, nWork(it), w.start), out = [];
   const prev = hist[0]?.sets || [], pw = prev.filter(L.isWork), pwu = prev.filter((s) => s.t === 'w'), pd = prev.filter((s) => s.t === 'd');
-  let wi = 0, ui = 0, di = 0, over = null;
+  let wi = 0, ui = 0, di = 0, over = null, up = null; // up: de grens is vandaag gehaald, de volgende sets gaan omhoog
   const firstWork = it.sets.find(L.isWork), workKg = firstWork?.kg ?? g.sets[0]?.kg;
   for (const s of it.sets) {
     if (s.t === 'w') { out.push({ h: mode === 'live' ? L.warmupSet(c, ex, workKg, ui) : {}, p: pwu[ui] }); ui++; }
@@ -157,7 +157,9 @@ function hints(it, w, mode) {
     else {
       const goal = g.sets[wi] || {}, h = { ...goal };
       if (over != null && h.kg !== over && it.type === 'wr') h.kg = over;
+      if (up) { h.kg = up.kg; h.reps = up.reps = Math.max(up.min, up.reps - 1); }
       if (s.kg != null && s.kg !== goal.kg) over = s.kg;
+      if (s.done && s.reps >= c.hi) up = L.raise(c, s); else if (up && s.kg != null && s.kg !== up.kg) up = null;
       out.push({ h: mode === 'live' ? h : {}, p: pw[wi], goal }); wi++;
     }
   }
@@ -167,11 +169,11 @@ function goalBand(g, c, it) {
   const s = g.sets[0], u = c.unit, first = s && Object.keys(s).length ? setText(s, c, it.type) : '';
   let t = first, w = '';
   if (g.kind === 'nieuw') {
-    t = c.type === 'cd' ? 'Eerste keer' : c.type === 'rp' || c.type === 'bw' ? 'Eerste keer: zoveel als netjes lukt' : `Eerste keer: ${c.lo} tot ${c.hi} ${{ tm: 'sec', wt: 'sec', wd: 'meter' }[c.type] || 'reps'}`;
-    w = c.type === 'tm' || c.type === 'wt' ? `Kies iets wat je ${c.lo} tot ${c.hi} seconden volhoudt.` : c.type === 'wd' ? `Kies een gewicht waarmee je ${c.lo} tot ${c.hi} meter haalt.` : c.type === 'cd' ? 'Vul in wat je doet. De volgende keer zie je dit als vergelijking.' : c.type === 'rp' || c.type === 'bw' ? 'Doe zoveel reps als netjes lukt.' : `Kies een gewicht waarmee je ${c.lo} tot ${c.hi} reps haalt, tot het echt niet meer netjes gaat.`;
-  } else if (g.kind === 'gewicht') w = it.type === 'as' ? `${fmtNum(-g.add)} ${u} minder hulp dan vorige keer` : `${fmtNum(g.add)} ${u} erbij, want je haalde de bovenkant van je doel`;
-  else if (g.kind === 'reps') w = g.bigStep ? `Eén rep erbij per set. De volgende stap van ${fmtNum(c.step)} ${u} is meer dan 10 procent, dus eerst meer reps.` : 'Eén rep meer per set dan vorige keer';
-  else if (g.kind === 'max') w = `Je zit op ${fmtTime(c.hi)}. Langer hoeft niet.`;
+    t = c.type === 'cd' ? 'Eerste keer' : c.type === 'rp' || c.type === 'bw' ? `Eerste keer: hooguit ${c.hi} reps` : `Eerste keer: ${c.lo} tot ${c.hi} ${{ tm: 'sec', wt: 'sec', wd: 'meter' }[c.type] || 'reps'}`;
+    w = c.type === 'tm' || c.type === 'wt' ? `Kies iets wat je ${c.lo} tot ${c.hi} seconden volhoudt.` : c.type === 'wd' ? `Kies een gewicht waarmee je ${c.lo} tot ${c.hi} meter haalt.` : c.type === 'cd' ? 'Vul in wat je doet. De volgende keer zie je dit als vergelijking.' : c.type === 'rp' || c.type === 'bw' ? `Doe zoveel reps als netjes lukt en stop bij ${c.hi}.` : `Kies een gewicht waarmee je ${c.lo} tot ${c.hi} reps haalt, tot het echt niet meer netjes gaat.`;
+  } else if (g.kind === 'gewicht') w = it.type === 'as' ? `${fmtNum(-g.add)} ${u} minder hulp dan vorige keer` : `${fmtNum(g.add)} ${u} erbij, want je haalde ${c.hi} reps.${g.big ? ' Dat is een grote stap, dus minder reps is normaal. Kan het op dit apparaat met een kleinere stap? Vul die dan in bij Instellen van deze oefening.' : it.type === 'bw' ? ' Lukt extra gewicht niet bij deze oefening? Kies dan een zwaardere variant.' : ''}`;
+  else if (g.kind === 'reps') w = `Eén rep meer per set dan vorige keer. Bij ${c.hi} reps gaat ${it.type === 'as' ? 'de hulp omlaag' : it.type === 'rp' ? 'het doel niet verder omhoog' : 'het gewicht omhoog'}.`;
+  else if (g.kind === 'max') w = it.type === 'as' ? `Je haalt ${c.hi} reps zonder hulp. Ga over op de gewone versie van deze oefening.` : it.type === 'rp' ? `Je zit op ${c.hi} reps. Meer hoeft niet. Kies een zwaardere variant als het te makkelijk wordt.` : `Je zit op ${fmtTime(c.hi)}. Langer hoeft niet.`;
   else if (g.kind === 'tijd') w = 'Iets langer volhouden dan vorige keer';
   else if (g.kind === 'afstand') w = '5 meter verder dan vorige keer';
   else if (g.kind === 'herhaal') w = `${g.days} dagen geleden. Pak eerst je oude niveau weer op.`;
@@ -276,9 +278,13 @@ function tickSet(n, i, btn) {
   const miss = L.REQUIRED[it.type].find((f) => s[f] == null || (f !== 'kg' && s[f] <= 0));
   if (miss) { toast(`Vul eerst ${{ kg: 'je gewicht', reps: 'je reps', sec: 'de tijd', m: 'de afstand' }[miss]} in`); S.saveActive(); btn.closest('.set').querySelector(`[data-f="${miss}"]`).focus(); return; }
   s.done = true;
+  // Grens gehaald: meteen zeggen dat het zwaarder moet
+  const top12 = L.isWork(s) && s.reps >= H.c.hi && s.reps <= 100 ? L.raise(H.c, s) : null, more = it.sets.slice(i + 1).some((x) => L.isWork(x) && !x.done);
+  const upText = top12 ? `${more ? 'Volgende set' : 'Volgende keer'} ${it.type === 'as' ? `${kgOut(top12.kg, H.c.unit)} ${H.c.unit} hulp` : `${it.type === 'bw' ? '+' : ''}${kgOut(top12.kg, H.c.unit)} ${H.c.unit}`}` : '';
+  if (upText) toast(`${s.reps} reps gehaald. ${upText}.`);
   if (L.isWork(s) && it.type === 'wr' && H.hist.length) {
     const e = L.e1rm(s.kg, s.reps), old = Math.max(...H.hist.flatMap((h) => h.sets.filter((x) => x.t !== 'w').map((x) => L.e1rm(x.kg, x.reps)))), here = Math.max(0, ...it.sets.filter((x) => x !== s && x.done && x.t !== 'w').map((x) => L.e1rm(x.kg, x.reps)));
-    if (e > old + 0.01 && e > here && !L.odd(it.type, s, Math.max(0, ...H.hist.flatMap((h) => h.sets.map((x) => x.kg || 0))))) toast(`Nieuw record: geschatte 1RM van ${kgOut(+e.toFixed(1), H.c.unit)} ${H.c.unit}`, 'record');
+    if (e > old + 0.01 && e > here && !L.odd(it.type, s, Math.max(0, ...H.hist.flatMap((h) => h.sets.map((x) => x.kg || 0))))) toast(`Nieuw record: geschatte 1RM van ${kgOut(+e.toFixed(1), H.c.unit)} ${H.c.unit}${upText ? `. ${upText}` : ''}`, 'record');
   }
   const next = it.sets[i + 1];
   if (l.w.items.every(isDone)) S.active.rest = null; // laatste set van de workout: geen rust meer nodig
@@ -531,8 +537,8 @@ function settingsLayer() {
   <section class="vlak"><h2>Rusttimer</h2><div class="twee">${tm('compound', 'Compound')}${tm('isolation', 'Isolatie')}</div>${tm('warmup', 'Na een warming up set')}<p class="uitleg">Dit zijn de standaardtijden. Per oefening kun je een eigen tijd invullen.</p>${sw('fullTimer', 'Timer meteen schermvullend')}${sw('sound', 'Piep als de rust voorbij is', 'Werkt alleen als de app open is')}</section>
   <section class="vlak"><h2>Je gegevens</h2><p class="uitleg">Alles staat alleen op deze telefoon. Verwijder je de app, dan ben je het kwijt. Bewaar daarom af en toe een backup, bijvoorbeeld in iCloud Drive.${DB().lastBackup ? ` Laatste backup: ${ago(DB().lastBackup)}.` : ''}</p><div class="knoppen"><button class="knop hoofd" data-a="backup">Backup maken</button><button class="knop" data-a="restore">Backup terugzetten</button></div><button class="knop breed" data-a="csv">Workouts exporteren als CSV</button><input type="file" id="file" accept=".json,application/json" hidden></section>
   <section class="vlak tekst"><h2>Zo rekent de app</h2>
-  <h3>Uit hoofdstuk 2 van Protocols</h3><ul><li>Eerst 5 minuten full body warming up.</li><li>Warming up sets op 40 procent (8 reps), 65 procent (6 reps) en bij zware sets ook 75 procent (3 reps) van je eerste werkset.</li><li>Compound: 6 tot 10 reps, 3 minuten rust. Isolatie: 8 tot 15 reps, 2 minuten rust.</li><li>Haal je in je beste werkset de bovenkant, dan gaat het gewicht 5 procent omhoog. Zat je er ruim boven, dan tot 10 procent.</li><li>Haal je de bovenkant niet, dan is het doel één rep erbij.</li><li>Ga op elke werkset door tot het netjes niet meer lukt. Een drop set of hulp daarna hooguit 2 of 3 keer per workout.</li><li>Een sessie duurt ongeveer een uur, liever niet langer dan 80 minuten.</li><li>Elke 12 tot 16 weken een week rust.</li></ul>
-  <h3>Eigen aanvullingen</h3><ul><li>Je doel rekent op je beste set van de vorige keer. Ging je in set 2 zwaarder, dan begin je de volgende keer meteen op dat gewicht.</li><li>Isolatie krijgt één warming up set.</li><li>Na drie weken pauze herhaal je eerst je laatste niveau.</li><li>Carries gaan per 5 meter omhoog tot 40 meter, daarna komt er gewicht bij. Oefeningen op tijd gaan per 5 of 10 seconden.</li></ul>
+  <h3>Uit hoofdstuk 2 van Protocols</h3><ul><li>Eerst 5 minuten full body warming up.</li><li>Warming up sets op 40 procent (8 reps), 65 procent (6 reps) en bij zware sets ook 75 procent (3 reps) van je eerste werkset.</li><li>Compound: 6 tot 10 reps, 3 minuten rust. Isolatie: 8 tot 12 reps, 2 minuten rust.</li><li>Haal je in een werkset de bovenkant, dan gaat het gewicht ongeveer 5 procent omhoog. Zat je er ruim boven, dan tot 10 procent.</li><li>Haal je de bovenkant niet, dan is het doel één rep erbij.</li><li>Ga op elke werkset door tot het netjes niet meer lukt. Een drop set of hulp daarna hooguit 2 of 3 keer per workout.</li><li>Een sessie duurt ongeveer een uur, liever niet langer dan 80 minuten.</li><li>Elke 12 tot 16 weken een week rust.</li></ul>
+  <h3>Eigen aanvullingen</h3><ul><li>Je krijgt nooit een doel boven 12 reps, en bij compound nooit boven 10. Haal je die grens, dan gaat het gewicht altijd omhoog, ook als de kleinste stap groot is. Je doel zakt dan mee in reps.</li><li>Je doel rekent op je beste set van de vorige keer. Ging je in set 2 zwaarder, dan begin je de volgende keer meteen op dat gewicht.</li><li>Isolatie krijgt één warming up set.</li><li>Na drie weken pauze herhaal je eerst je laatste niveau.</li><li>Carries gaan per 5 meter omhoog tot 40 meter, daarna komt er gewicht bij. Oefeningen op tijd gaan per 5 of 10 seconden.</li></ul>
   <p class="uitleg">Het boek is algemeen advies. Gewrichtspijn is geen onderdeel van trainen: stop dan met die oefening en kies een andere. Ga bij squats en bankdrukken alleen tot falen met een spotter of veiligheidspinnen.</p></section></div>`; } };
 }
 function applyTheme() { document.documentElement.dataset.theme = set().theme; $('meta[name=theme-color]').content = set().theme === 'donker' ? '#101114' : '#ffffff'; }
