@@ -201,6 +201,12 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .blok{border-top:1px solid var(--lijn);padding-top:10px}.sets li{display:flex;align-items:center;gap:12px;padding:4px 0;font-weight:500}.sets .schijf{width:32px;height:28px;font-size:.8125rem}
 .vraag{background:var(--vlak2);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}.vraag p{color:var(--grijs)}.vraag .knop:not(.hoofd){background:var(--vlak)}
 .tabjes{display:grid;grid-template-columns:repeat(4,1fr);background:var(--vlak2);border-radius:11px;padding:3px}.tabjes button{min-height:36px;text-align:center;font-weight:500;font-size:.875rem;border-radius:9px;color:var(--grijs)}.tabjes [aria-selected=true]{background:var(--vlak);color:var(--inkt);font-weight:600;box-shadow:0 1px 4px rgba(20,28,40,.14)}
+.twee-tabs{grid-template-columns:1fr 1fr}
+.kalender{display:flex;flex-direction:column;gap:14px}.kalkop{display:flex;align-items:center;gap:10px}.kalkop h2{flex:1;font-size:1.1875rem}.kalkop h2::first-letter{text-transform:uppercase}
+.dagen{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;row-gap:6px}.dagnaam{font-size:.8125rem;font-weight:600;color:var(--grijs);padding-bottom:4px}
+.dag{width:min(44px,100%);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-weight:500;font-variant-numeric:tabular-nums}.dag.buiten{color:var(--licht)}
+.dag.nu{box-shadow:inset 0 0 0 2px var(--blauw);color:var(--blauw);font-weight:700}
+.dag.getraind{background:var(--blauw);color:var(--opblauw);font-weight:600}.dag.getraind.buiten{background:var(--blauwzacht);color:var(--blauw)}.dag.getraind.nu{box-shadow:0 0 0 2px var(--vloer),0 0 0 4px var(--blauw)}.dag.getraind:active{opacity:.6}
 .tekst ul{display:flex;flex-direction:column;gap:7px;padding-left:18px;list-style:disc}.tekst li::marker{color:var(--licht)}
 .aflezen{color:var(--grijs);font-size:.9375rem}.aflezen b{color:var(--inkt);font-size:1.25rem;font-weight:600;margin-right:4px}
 .grafiek{width:100%;display:block;touch-action:pan-y;font-family:inherit}.raster{stroke:var(--lijn)}.as{fill:var(--grijs);font-size:12px}.as.sterk{fill:var(--inkt);font-weight:600}
@@ -210,3 +216,5 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 @media (prefers-reduced-motion:no-preference){.open-anim{animation:op .22s ease-out}@keyframes op{from{transform:translateY(24px);opacity:0}}}
 @media (min-width:632px){.oef{border-radius:14px}}
 @media (max-width:350px){.veeg{grid-template-columns:34px minmax(0,1fr) 62px 54px 38px;gap:6px;padding:4px 12px}.v3 .veeg{grid-template-columns:32px minmax(0,1fr) 52px 48px 52px 38px;gap:5px}#rust button{padding:0 8px;font-size:.8125rem}.vorige{font-size:.8125rem}}
+[data-theme=donker] .tabjes [aria-selected=true]{background:var(--vlak3)}
+@media (max-width:350px){.kop h1{font-size:1.625rem}}

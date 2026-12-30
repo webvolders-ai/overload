@@ -5,7 +5,7 @@ import { SEED_TEMPLATES, EXTRA_EXERCISES, TWEAKS } from '../data/seed.js';
 const KEY = 'overload.data', ACTIVE = 'overload.active';
 const fresh = () => ({
   v: 1,
-  settings: { theme: 'licht', unit: 'kg', sound: true, fullTimer: false, weekGoal: 3, measure: true, rest: { compound: 180, isolation: 120, warmup: 90 } },
+  settings: { theme: 'licht', unit: 'kg', sound: true, fullTimer: false, weekGoal: 3, measure: true, histView: 'lijst', rest: { compound: 180, isolation: 120, warmup: 90 } },
   ex: {}, templates: [], workouts: [], measures: [], seeded: [], pinned: [], lastBackup: 0, dismissed: {},
 });
 function read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }

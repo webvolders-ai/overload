@@ -407,11 +407,25 @@ function summaryLayer(w, tpl, planned, done, warm, changed) {
 }
 
 /* ════ tab: geschiedenis ════ */
-let histN = 30;
+let histN = 30, calM = null; // calM: eerste dag van de getoonde maand, null is de huidige maand
+const month1 = (t, n = 0) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth() + n, 1); };
+const onDay = (key) => DB().workouts.filter((w) => new Date(w.start).toDateString() === key).sort((a, b) => a.start - b.start);
+function calendar(ws) {
+  const first = calM || month1(Date.now()), y = first.getFullYear(), mo = first.getMonth(), skip = (first.getDay() + 6) % 7, today = new Date().toDateString();
+  const days = new Map(); for (const w of ws) { const k = new Date(w.start).toDateString(); days.set(k, [...(days.get(k) || []), w]); }
+  const n = ws.filter((w) => +month1(w.start) === +first).length, oldest = Math.min(...ws.map((w) => w.start));
+  const cell = (i) => {
+    const d = new Date(y, mo, 1 - skip + i), k = d.toDateString(), l = days.get(k), c = `dag${d.getMonth() !== mo ? ' buiten' : ''}${k === today ? ' nu' : ''}`;
+    return l ? `<button class="${c} getraind" data-a="calDay" data-d="${k}" aria-label="${dateLong(d)}, ${esc(l.map((w) => w.name).join(' en '))}">${d.getDate()}</button>` : `<span class="${c}">${d.getDate()}</span>`;
+  };
+  return `<section class="kalender"><div class="kalkop"><h2>${first.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' })}</h2><button class="rond" data-a="calGo" data-n="-1" aria-label="Vorige maand"${+first <= +month1(oldest) ? ' disabled' : ''}>${icon('back')}</button><button class="rond" data-a="calGo" data-n="1" aria-label="Volgende maand"${+first >= +month1(Date.now()) ? ' disabled' : ''}>${icon('chev')}</button></div>
+  <div class="dagen">${['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map((x) => `<span class="dagnaam">${x}</span>`).join('')}${Array.from({ length: 42 }, (_, i) => cell(i)).join('')}</div><p class="uitleg">${n ? `${plural(n, 'workout', 'workouts')} in deze maand` : 'Geen workouts in deze maand'}</p></section>`;
+}
 function pageHistory() {
-  const ws = DB().workouts; let m = '';
+  const ws = DB().workouts, cal = set().histView === 'kalender'; let m = '';
   return `<header class="kop"><h1>Geschiedenis</h1><button class="tekstknop" data-a="pastNew">Toevoegen</button></header>
-  ${ws.length ? `<ul class="lijst">${ws.slice(0, histN).map((w) => { const mm = new Date(w.start).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' }), h = mm !== m ? `<li class="maand"><h2>${mm}</h2></li>` : ''; m = mm; return `${h}<li><button class="rij" data-a="wOpen" data-id="${w.id}"><span class="rij-tekst"><b>${esc(w.name)}</b><span class="klein">${dateLong(w.start)}, ${mins(w)} min${prs(w).length ? `, ${plural(prs(w).length, 'record', 'records')}` : ''}</span><span>${esc(w.items.map((i) => `${exOf(i.ex).n} ${setText(L.best(i.type, i.sets.filter((s) => s.t !== 'w')) || i.sets[0], cfgOf(i.ex), i.type)}`).join(', '))}</span></span>${icon('chev')}</button></li>`; }).join('')}</ul>${ws.length > histN ? `<button class="knop breed" data-a="histMore">Oudere workouts tonen</button>` : ''}` : `<p class="leeg">Hier komen je workouts te staan. Vergeten te loggen? Dan voer je hem achteraf in.</p>`}`;
+  ${ws.length ? `<div class="tabjes twee-tabs" role="tablist">${[['lijst', 'Lijst'], ['kalender', 'Kalender']].map(([k, t]) => `<button role="tab" data-a="histView" data-v="${k}" aria-selected="${cal === (k === 'kalender')}">${t}</button>`).join('')}</div>` : ''}
+  ${ws.length && cal ? calendar(ws) : ws.length ? `<ul class="lijst">${ws.slice(0, histN).map((w) => { const mm = new Date(w.start).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' }), h = mm !== m ? `<li class="maand"><h2>${mm}</h2></li>` : ''; m = mm; return `${h}<li><button class="rij" data-a="wOpen" data-id="${w.id}"><span class="rij-tekst"><b>${esc(w.name)}</b><span class="klein">${dateLong(w.start)}, ${mins(w)} min${prs(w).length ? `, ${plural(prs(w).length, 'record', 'records')}` : ''}</span><span>${esc(w.items.map((i) => `${exOf(i.ex).n} ${setText(L.best(i.type, i.sets.filter((s) => s.t !== 'w')) || i.sets[0], cfgOf(i.ex), i.type)}`).join(', '))}</span></span>${icon('chev')}</button></li>`; }).join('')}</ul>${ws.length > histN ? `<button class="knop breed" data-a="histMore">Oudere workouts tonen</button>` : ''}` : `<p class="leeg">Hier komen je workouts te staan. Vergeten te loggen? Dan voer je hem achteraf in.</p>`}`;
 }
 function workoutLayer(id) {
   return { kind: 'w', html: () => { const w = DB().workouts.find((x) => x.id === id); if (!w) return ''; return `<header class="laagkop"><button class="rond" data-a="back" aria-label="Terug">${icon('back')}</button><h1>${dateShort(w.start)}</h1><button class="tekstknop sterk" data-a="pastEdit" data-id="${id}">Aanpassen</button></header>
@@ -607,6 +621,9 @@ const A = {
   sumUpdate: () => { const l = top(), t = DB().templates.find((x) => x.id === l.tpl.id); if (t) t.items = l.planned; S.save(); pop(); toast('Template bijgewerkt'); }, sumKeep: pop,
   sumSave: () => { const l = top(), id = uid(); DB().templates.push({ id, name: nameTpl(l.w.name), items: l.planned }); const w = DB().workouts.find((x) => x.id === l.w.id); if (w) w.tpl = id; S.save(); pop(); toast('Bewaard als template'); },
   // geschiedenis
+  histView: (d) => { set().histView = d.v; calM = null; S.save(); drawTab(); },
+  calGo: (d) => { const to = month1(calM || Date.now(), +d.n); calM = +to >= +month1(Date.now()) ? null : to; drawTab(); },
+  calDay: (d) => { const l = onDay(d.d); if (l.length === 1) return A.wOpen({ id: l[0].id }); if (l.length) openSheet(dateLong(l[0].start), `<ul class="menu">${l.map((w) => `<li><button data-a="wOpen" data-id="${w.id}">${esc(w.name)}, ${new Date(w.start).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</button></li>`).join('')}</ul>`); },
   histMore: () => { histN += 30; drawTab(); }, wOpen: (d) => { closeSheetQuiet(); push(workoutLayer(d.id)); },
   pastNew: () => { const d = new Date(); d.setHours(d.getHours() - 1, 0, 0, 0); push(editLayer({ id: uid(), name: 'Workout', start: +d, end: +d + 36e5, note: '', items: [] }, 'past')); },
   pastEdit: (d) => push(editLayer(draft(DB().workouts.find((x) => x.id === d.id)), 'past')),
