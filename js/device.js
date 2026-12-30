@@ -6,11 +6,12 @@ export function unlockAudio() {
     if (ac.state !== 'running') ac.resume();
   } catch { /* geen geluid beschikbaar */ }
 }
-export function beep() {
+export function beep(soort) {
   if (!ac) return;
   try {
     const t = ac.currentTime;
-    [0, 0.22, 0.44].forEach((d, i) => {
+    (soort === 'kort' ? [0] : soort === 'start' ? [0.001] : [0, 0.22, 0.44]).forEach((d, i) => {
+      if (soort === 'start') i = 2;
       const o = ac.createOscillator(), g = ac.createGain();
       o.frequency.value = i === 2 ? 1175 : 880; o.type = 'triangle';
       g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.5, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + (i === 2 ? 0.4 : 0.17));

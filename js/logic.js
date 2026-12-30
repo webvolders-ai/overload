@@ -79,7 +79,8 @@ export function plan(cfg, history, nSets, now = Date.now()) {
   const hist = history.map((h) => ({ date: h.date, sets: h.sets.filter(isWork) })).filter((h) => h.sets.length);
   const n = Math.max(1, nSets);
   if (!hist.length) return { kind: 'nieuw', sets: Array.from({ length: n }, () => ({})), stall: false };
-  const last = hist[0].sets, first = last[0];
+  // Uitgangspunt is je beste set. Ging je in set 2 zwaarder, dan was set 1 te licht en telt set 2.
+  const last = hist[0].sets, first = cfg.type === 'cd' ? last[0] : best(cfg.type, last), firstAt = last.indexOf(first);
   const at = (i) => last[i] || last[last.length - 1];
   const make = (f) => Array.from({ length: n }, (_, i) => f(at(i), i));
   const stall = stalled(cfg.type, hist);
@@ -103,7 +104,7 @@ export function plan(cfg, history, nSets, now = Date.now()) {
       const pred = Math.floor(30 * (e1rm(w, reps) / nw - 1) + 1e-9);
       return { kind: 'gewicht', add: inc, stall, sets: make((_, i) => ({ kg: K(nw), reps: clamp(pred - i, lo, hi) })) };
     }
-    return { kind: 'reps', stall, bigStep: bigStep && reps >= hi, sets: make((s) => ({ kg: s.kg, reps: (s.reps || 0) + 1 })) };
+    return { kind: 'reps', stall, bigStep: bigStep && reps >= hi, sets: make((s, i) => (i < firstAt && (s.kg || 0) < (first.kg || 0) ? { kg: first.kg, reps: reps + 1 } : { kg: s.kg, reps: (s.reps || 0) + 1 })) };
   }
   if (cfg.type === 'bw') {
     if ((first.reps || 0) >= hi) { const nw = K(U(first.kg) + step); return { kind: 'gewicht', add: step, stall, sets: make((_, i) => ({ kg: nw, reps: Math.max(lo, hi - 2 - i) })) }; }
@@ -153,6 +154,26 @@ export function warmupSet(cfg, ex, workKg, i) {
   let kg = Math.max(min, roundTo(u * w.p, cfg.step));
   if (kg >= u) kg = u;
   return { kg: fromUnit(kg, cfg.unit), reps: w.reps, pct: w.p };
+}
+
+// Waardes die bijna zeker een typefout zijn. prevKg = zwaarste gewicht dat je eerder op deze oefening deed.
+export function odd(type, s, prevKg = 0, others = []) {
+  if (s.reps > 100) return 'reps';
+  if (s.kg != null && type !== 'as') {
+    if (s.kg > 500) return 'kg';
+    if (prevKg >= 5 && s.kg > prevKg * 2 && s.kg - prevKg > 10) return 'kg';
+    const o = others.map((x) => x.kg).filter((x) => x > 0).sort((a, b) => a - b), mid = o[Math.floor(o.length / 2)];
+    if (mid >= 5 && s.kg > mid * 3 && s.kg - mid > 10) return 'kg';
+  }
+  if (type === 'as' && s.kg > 200) return 'kg';
+  if ((type === 'tm' || type === 'wt') && s.sec > 1800) return 'sec';
+  if (type === 'wd' && s.m > 500) return 'm';
+  if (type === 'cd') {
+    if (s.sec > 6 * 3600) return 'sec';
+    if (s.m > 200000) return 'm';
+    if (s.m > 0 && s.sec > 0 && s.m / s.sec > 20) return 'm';
+  }
+  return null;
 }
 
 // Maandag 00:00 van de week waarin t valt

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { config, plan, warmupCount, warmupSet, maskTime, parseTime, parseNum, fmtNum, fmtTime, weeks, weekStreak, records, toCSV, DAY, LB } from '../js/logic.js';
+import { config, plan, odd, warmupCount, warmupSet, maskTime, parseTime, parseNum, fmtNum, fmtTime, weeks, weekStreak, records, toCSV, DAY, LB } from '../js/logic.js';
 const bench = { t: 'wr', c: 1, e: 'Barbell', m: 'Borst' }, lat = { t: 'wr', c: 0, e: 'Dumbbell', m: 'Schouders' };
 const now = Date.now(), H = (...ses) => ses.map((s, i) => ({ date: now - (i + 1) * 7 * DAY, sets: s.map(([kg, reps]) => ({ t: 'n', kg, reps })) }));
 const c = config(bench);
@@ -26,3 +26,17 @@ test('weken', () => { const w = [0, 3, 8, 15].map((d) => ({ start: now - d * DAY
 test('records', () => { const { r, hits } = records('wr', H([[85, 8]], [[80, 8]])); assert.equal(r.kg.v, 85); assert.ok(hits.get(now - 7 * DAY).has('e1')); });
 test('csv', () => { const s = toCSV([{ start: now, end: now + 36e5, name: 'A;B', items: [{ ex: 'x', type: 'wr', note: '=1+1', sets: [{ t: 'n', kg: 82.5, reps: 8 }] }] }], () => 'Bench'); assert.match(s, /"A;B";60;Bench;1;Werkset;82,5;8;;;104,5;'=1\+1/); });
 test('dead hang stopt bij de bovenkant', () => { const a = config({ t: 'wt', c: 0, e: 'Lichaamsgewicht', m: 'Onderarmen', cap: 1 }); const h = (sec) => [{ date: now - DAY, sets: [{ t: 'n', sec }] }]; assert.deepEqual([a.lo, a.hi], [30, 60]); assert.deepEqual(plan(a, h(40), 1, now).sets, [{ sec: 45 }]); assert.equal(plan(a, h(60), 1, now).kind, 'max'); assert.deepEqual(plan(a, h(75), 1, now).sets, [{ sec: 60 }]); });
+test('zwaardere tweede set is het uitgangspunt', () => {
+  const m = config({ t: 'wr', c: 1, e: 'Machine', m: 'Bovenrug' }), k = config({ t: 'wr', c: 1, e: 'Kabel', m: 'Lats' }), d = config({ t: 'wr', c: 0, e: 'Dumbbell', m: 'Biceps' });
+  assert.deepEqual(plan(m, H([[50, 10], [55, 10]]), 2, now).sets, [{ kg: 60, reps: 6 }, { kg: 60, reps: 6 }]);
+  assert.deepEqual(plan(k, H([[15, 12], [20, 12]]), 2, now).sets, [{ kg: 20, reps: 13 }, { kg: 20, reps: 13 }]);
+  assert.deepEqual(plan(d, H([[8, 13], [10, 12]]), 2, now).sets, [{ kg: 10, reps: 13 }, { kg: 10, reps: 13 }]);
+  assert.deepEqual(plan(m, H([[60, 8], [60, 8]]), 2, now).sets, [{ kg: 60, reps: 9 }, { kg: 60, reps: 9 }]);
+  assert.deepEqual(plan(m, H([[60, 8], [50, 9]]), 2, now).sets, [{ kg: 60, reps: 9 }, { kg: 50, reps: 10 }]);
+});
+test('typefouten', () => {
+  assert.equal(odd('wr', { kg: 60, reps: 108 }), 'reps'); assert.equal(odd('wr', { kg: 600, reps: 8 }), 'kg'); assert.equal(odd('wr', { kg: 130, reps: 8 }, 60), 'kg');
+  assert.equal(odd('wr', { kg: 65, reps: 9 }, 60), null); assert.equal(odd('wr', { kg: 20, reps: 9 }, 8), 'kg'); assert.equal(odd('wr', { kg: 14, reps: 9 }, 6), null);
+  assert.equal(odd('wr', { kg: 250, reps: 8 }, 0, [{ kg: 25 }, { kg: 30 }]), 'kg'); assert.equal(odd('wr', { kg: 60, reps: 8 }, 60, [{ kg: 25 }, { kg: 45 }]), null);
+  assert.equal(odd('wt', { sec: 3600 }), 'sec'); assert.equal(odd('wt', { sec: 41 }), null); assert.equal(odd('cd', { m: 5000, sec: 1700 }), null); assert.equal(odd('cd', { m: 50000, sec: 1700 }), 'm');
+});

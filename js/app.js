@@ -167,7 +167,7 @@ function goalBand(g, c, it) {
   const s = g.sets[0], u = c.unit, first = s && Object.keys(s).length ? setText(s, c, it.type) : '';
   let t = first, w = '';
   if (g.kind === 'nieuw') {
-    t = 'Eerste keer';
+    t = c.type === 'cd' ? 'Eerste keer' : c.type === 'rp' || c.type === 'bw' ? 'Eerste keer: zoveel als netjes lukt' : `Eerste keer: ${c.lo} tot ${c.hi} ${{ tm: 'sec', wt: 'sec', wd: 'meter' }[c.type] || 'reps'}`;
     w = c.type === 'tm' || c.type === 'wt' ? `Kies iets wat je ${c.lo} tot ${c.hi} seconden volhoudt.` : c.type === 'wd' ? `Kies een gewicht waarmee je ${c.lo} tot ${c.hi} meter haalt.` : c.type === 'cd' ? 'Vul in wat je doet. De volgende keer zie je dit als vergelijking.' : c.type === 'rp' || c.type === 'bw' ? 'Doe zoveel reps als netjes lukt.' : `Kies een gewicht waarmee je ${c.lo} tot ${c.hi} reps haalt, tot het echt niet meer netjes gaat.`;
   } else if (g.kind === 'gewicht') w = it.type === 'as' ? `${fmtNum(-g.add)} ${u} minder hulp dan vorige keer` : `${fmtNum(g.add)} ${u} erbij, want je haalde de bovenkant van je doel`;
   else if (g.kind === 'reps') w = g.bigStep ? `Eén rep erbij per set. De volgende stap van ${fmtNum(c.step)} ${u} is meer dan 10 procent, dus eerst meer reps.` : 'Eén rep meer per set dan vorige keer';
@@ -176,7 +176,7 @@ function goalBand(g, c, it) {
   else if (g.kind === 'afstand') w = '5 meter verder dan vorige keer';
   else if (g.kind === 'herhaal') w = `${g.days} dagen geleden. Pak eerst je oude niveau weer op.`;
   else if (g.kind === 'cardio') w = 'Zo deed je het vorige keer. Probeer iets verder of iets sneller.';
-  return `<div class="doel${g.kind === 'nieuw' ? ' nieuw' : ''}"><strong>${t}</strong><span>${w}</span>${g.stall ? `<span class="stil-tip">Al twee sessies geen vooruitgang. Probeer een set minder of plan een rustweek.</span>` : ''}</div>`;
+  return `<details class="doel${g.kind === 'nieuw' ? ' nieuw' : ''}"><summary><strong>${t}</strong><span class="vraagteken" aria-label="Uitleg">${g.stall ? '!' : '?'}</span></summary><p>${w}</p>${g.stall ? '<p>Al twee sessies geen vooruitgang. Probeer een set minder of plan een rustweek.</p>' : ''}</details>`;
 }
 const TNAME = { n: 'Werkset', w: 'Warming up', f: 'Failure', d: 'Drop set' };
 function setRows(it, n, w, mode, H) {
@@ -194,13 +194,34 @@ function setRows(it, n, w, mode, H) {
   }).join('');
 }
 function itemHtml(it, n, w, mode) {
-  const H = hints(it, w, mode), f = TYPES[it.type].fields, o = ov(it.ex);
-  return `<article class="oef v${f.length}" data-i="${n}"><div class="oefkop"><button class="oefnaam" data-a="exOpen" data-id="${it.ex}">${esc(exOf(it.ex).n)}</button>${mode === 'live' ? `<button class="chip" data-a="rest" data-ex="${it.ex}" aria-label="Rusttijd ${fmtTime(H.c.rest)}, aanpassen">${icon('klok')}${fmtTime(H.c.rest)}</button>` : ''}<button class="rond stil" data-a="itemMenu" data-i="${n}" aria-label="Meer opties">${icon('dots')}</button></div>
+  const H = hints(it, w, mode), f = TYPES[it.type].fields, o = ov(it.ex), live = mode === 'live', klaar = live && isDone(it);
+  if (klaar && it.folded) return `<article class="oef afgerond dicht" data-i="${n}"><button class="dichtknop" data-a="unfold" data-i="${n}" aria-expanded="false"><span class="groenvink">${icon('check')}</span><span class="rij-tekst"><b>${esc(exOf(it.ex).n)}</b><span>${sumLine(it, H.c)}</span></span>${icon('down')}</button></article>`;
+  const watch = live && !klaar && (it.type === 'tm' || it.type === 'wt') && it.sets.some((s) => !s.done);
+  return `<article class="oef v${f.length}${klaar ? ' afgerond' : ''}" data-i="${n}"><div class="oefkop"><span class="volgnr" aria-hidden="true">${klaar ? icon('check') : n + 1}</span><button class="oefnaam" data-a="exOpen" data-id="${it.ex}">${esc(exOf(it.ex).n)}</button>${mode === 'live' ? `<button class="chip" data-a="rest" data-ex="${it.ex}" aria-label="Rusttijd ${fmtTime(H.c.rest)}, aanpassen">${icon('klok')}${fmtTime(H.c.rest)}</button>` : ''}<button class="rond stil" data-a="itemMenu" data-i="${n}" aria-label="Meer opties">${icon('dots')}</button></div>
   ${o.note ? `<button class="notitie" data-a="exNote" data-ex="${it.ex}">${esc(o.note)}</button>` : ''}
   ${mode === 'live' ? goalBand(H.g, H.c, it) : ''}
   <div class="set kopjes" aria-hidden="true"><div class="veeg"><span>set</span><span class="vorige">vorige</span>${f.map((x) => `<span>${head(x, H.c)}</span>`).join('')}<span></span></div></div>
   ${setRows(it, n, w, mode, H)}
-  <button class="tekstknop setplus" data-a="setAdd" data-i="${n}">Set toevoegen</button></article>`;
+  <div class="oefvoet">${watch ? `<button class="knop hoofd" data-a="watchStart" data-i="${n}">${icon('klok')}Stopwatch</button>` : ''}<button class="knop" data-a="setAdd" data-i="${n}">${icon('plus')}Set</button></div></article>`;
+}
+// Afgerond: alle werksets zijn afgevinkt, een overgeslagen warming up set telt niet mee
+const isDone = (it) => { const w = it.sets.filter((s) => s.t !== 'w'); return w.length > 0 && w.every((s) => s.done); };
+function sumLine(it, c) {
+  const s = it.sets.filter((x) => x.done && x.t !== 'w'), b = L.best(it.type, s.filter(L.isWork).length ? s.filter(L.isWork) : s);
+  return `${plural(s.length, 'set', 'sets')}${b ? `, beste ${setText(b, c, it.type)}` : ''}`;
+}
+// Elke aanraking van een oefening zet de 30 seconden tot het inklappen opnieuw
+function touch(it) { it.touch = Date.now(); if (!isDone(it)) it.folded = false; }
+const FOLD = 30000;
+function foldDone() {
+  const l = top(); if (l?.kind !== 'live' || sheet || !$('#timer').hidden || !$('#watch').hidden) return;
+  l.w.items.forEach((it, n) => {
+    if (it.folded || !isDone(it) || Date.now() - (it.touch || 0) < FOLD) return;
+    const a = l.el.querySelector(`.oef[data-i="${n}"]`); if (!a || a.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    // Wat eronder staat blijft op zijn plek, zodat je niet ineens op de verkeerde knop tikt
+    const h = a.offsetHeight; it.folded = true; redrawItem(l, n);
+    const b = l.el.querySelector(`.oef[data-i="${n}"]`); l.el.scrollTop -= h - b.offsetHeight; S.saveActive();
+  });
 }
 function warmCard(w) {
   const c = w.warm; if (!c || c.state === 'weg') return '';
@@ -208,7 +229,6 @@ function warmCard(w) {
   const tip = WARMUPS.find((x) => x[0] === c.what)?.[1];
   const run = c.state === 'loopt', left = run ? (c.ends - Date.now()) / 1000 : c.left ?? 300;
   return `<section class="warm"><div class="warmkop"><h2>Full body warming up</h2><button class="tekstknop" data-a="warmSkip">Overslaan</button></div>
-  <p>5 minuten, tot je licht zweet.</p>
   <div class="keuzes" role="group" aria-label="Soort warming up">${WARMUPS.map(([x]) => `<button class="keuze" data-a="warmPick" data-w="${x}" aria-pressed="${c.what === x}">${x}</button>`).join('')}</div>
   ${tip ? `<p>${tip}</p>` : ''}
   <div class="warmtijd"><span class="tijd" id="warmTijd">${fmtTime(Math.ceil(left))}</span><button class="knop hoofd" data-a="warmToggle">${run ? 'Pauze' : c.left != null && c.left < 300 ? 'Verder' : 'Start'}</button><button class="knop" data-a="warmDone">Klaar</button></div></section>`;
@@ -220,7 +240,7 @@ function editLayer(w, mode) {
       const live = mode === 'live', w = this.w;
       return `<header class="laagkop ${live ? 'live' : ''}">${live ? `<button class="rond" data-a="minimize" aria-label="Workout verkleinen">${icon('down')}</button><div class="klok"><span class="tijd" id="duur">${fmtTime((Date.now() - w.start) / 1000)}</span></div><button class="knop hoofd klein" data-a="finish">Afronden</button>` : `<button class="tekstknop" data-a="back">Annuleren</button><h1>Workout</h1><button class="tekstknop sterk" data-a="pastSave">Bewaren</button>`}</header>
       <div class="inhoud"><input class="wnaam" id="wName" type="text" value="${esc(w.name)}" aria-label="Naam van de workout" maxlength="60" autocomplete="off">
-      ${live ? `<p class="lang" id="lang" hidden>Je zit op 80 minuten. Volgens het boek is dit het moment om af te ronden.</p>${w.uitleg ? `<p class="notitie">${esc(w.uitleg)}</p>` : ''}${warmCard(w)}` : pastFields(w)}
+      ${live ? `<p class="lang" id="lang" hidden>Je zit op 80 minuten. Volgens het boek is dit het moment om af te ronden.</p>${w.uitleg ? (w.items.every((i) => i.type === 'cd') ? `<p class="notitie">${esc(w.uitleg)}</p>` : `<details class="hint"><summary>Tip bij deze workout</summary><p>${esc(w.uitleg)}</p></details>`) : ''}${warmCard(w)}` : pastFields(w)}
       ${w.items.map((it, n) => itemHtml(it, n, w, mode)).join('')}
       <button class="knop hoofd breed" data-a="itemAdd">Oefening toevoegen</button>
       <label class="veld"><span>Notitie bij deze workout</span><textarea id="wNote" rows="2">${esc(w.note)}</textarea></label>
@@ -249,7 +269,8 @@ function redrawItem(l, n) {
 function tickSet(n, i, btn) {
   unlockAudio();
   const l = editor(), it = l.w.items[n], s = it.sets[i];
-  if (s.done) { s.done = false; S.saveActive(); redrawItem(l, n); return; }
+  touch(it);
+  if (s.done) { s.done = false; it.folded = false; S.saveActive(); redrawItem(l, n); return; }
   const H = hints(it, l.w, 'live'), o = H.out[i];
   for (const f of TYPES[it.type].fields) if (s[f] == null && o.h[f] != null) s[f] = o.h[f];
   const miss = L.REQUIRED[it.type].find((f) => s[f] == null || (f !== 'kg' && s[f] <= 0));
@@ -257,11 +278,12 @@ function tickSet(n, i, btn) {
   s.done = true;
   if (L.isWork(s) && it.type === 'wr' && H.hist.length) {
     const e = L.e1rm(s.kg, s.reps), old = Math.max(...H.hist.flatMap((h) => h.sets.filter((x) => x.t !== 'w').map((x) => L.e1rm(x.kg, x.reps)))), here = Math.max(0, ...it.sets.filter((x) => x !== s && x.done && x.t !== 'w').map((x) => L.e1rm(x.kg, x.reps)));
-    if (e > old + 0.01 && e > here) toast(`Nieuw record: geschatte 1RM van ${kgOut(+e.toFixed(1), H.c.unit)} ${H.c.unit}`, 'record');
+    if (e > old + 0.01 && e > here && !L.odd(it.type, s, Math.max(0, ...H.hist.flatMap((h) => h.sets.map((x) => x.kg || 0))))) toast(`Nieuw record: geschatte 1RM van ${kgOut(+e.toFixed(1), H.c.unit)} ${H.c.unit}`, 'record');
   }
   const next = it.sets[i + 1];
-  if (it.type !== 'cd' && next?.t !== 'd') startRest(s.t === 'w' ? H.c.restW : H.c.rest, exOf(it.ex).n);
-  S.saveActive(); redrawItem(l, n);
+  if (l.w.items.every(isDone)) S.active.rest = null; // laatste set van de workout: geen rust meer nodig
+  else if (it.type !== 'cd' && next?.t !== 'd') startRest(s.t === 'w' ? H.c.restW : H.c.rest, exOf(it.ex).n);
+  S.saveActive(); redrawItem(l, n); chrome();
 }
 
 /* ── timers ── */
@@ -277,6 +299,7 @@ function chrome() {
 }
 function tick() {
   const a = S.active; if (!a) return;
+  tickWatch();
   const now = Date.now(), el = Math.floor((now - a.start) / 1000);
   const d = $('#duur'); if (d) { d.textContent = fmtTime(el); const lg = $('#lang'); if (lg) lg.hidden = el < 4800; }
   const m = $('#miniTijd'); if (m) m.textContent = fmtTime(el);
@@ -293,7 +316,39 @@ function tick() {
     else { const w = $('#warmTijd'); if (w) w.textContent = fmtTime(Math.ceil(left)); }
   }
 }
-setInterval(tick, 250);
+setInterval(() => { tick(); foldDone(); }, 250);
+
+/* ── stopwatch voor oefeningen op tijd ── */
+const LEAD = 5000;
+function startWatch(n) {
+  unlockAudio(); const it = S.active.items[n], i = it.sets.findIndex((s) => !s.done && s.t !== 'w'), k = i >= 0 ? i : it.sets.findIndex((s) => !s.done);
+  if (k < 0) return;
+  const goal = hints(it, S.active, 'live').out[k].h.sec || null;
+  S.active.rest = null; S.active.watch = { n, i: k, at: Date.now() + LEAD, goal, hit: false }; touch(it); S.saveActive(); chrome(); openWatch();
+}
+let lastBeep = null;
+function openWatch() {
+  const w = S.active?.watch; if (!w) return; const it = S.active.items[w.n], el = $('#watch'); if (!it?.sets[w.i]) { S.active.watch = null; return; }
+  el.hidden = false; el.innerHTML = `<h2>${esc(exOf(it.ex).n)}</h2><p id="watchTekst"></p><span class="tijd" id="watchTijd"></span><p id="watchDoel">${w.goal ? `Doel ${fmtTime(w.goal)}` : ''}</p><button class="knop hoofd breed stop" data-a="watchStop">Stop</button><button class="knop" data-a="watchCancel">Annuleren</button>`;
+  lastBeep = null; tickWatch(); el.querySelector('.stop').focus({ preventScroll: true });
+}
+function tickWatch() {
+  const w = S.active?.watch; if (!w || $('#watch').hidden) return;
+  const ms = Date.now() - w.at, el = $('#watch');
+  if (ms < 0) { const n = Math.ceil(-ms / 1000); $('#watchTekst').textContent = it0(w).ex === 'x_dead_hang' ? 'Pak de stang' : 'Klaar voor de start'; $('#watchTijd').textContent = n; el.className = 'telaf'; if (n <= 3 && lastBeep !== n) { lastBeep = n; if (set().sound) beep('kort'); } return; }
+  if (lastBeep !== 'go') { lastBeep = 'go'; if (ms < 1000 && set().sound) beep('start'); }
+  const s = Math.floor(ms / 1000), hit = w.goal && s >= w.goal;
+  $('#watchTekst').textContent = hit ? 'Doel gehaald, ga door' : 'Loopt'; $('#watchTijd').textContent = fmtTime(s); el.className = hit ? 'gehaald' : 'loopt';
+  if (hit && !w.hit) { w.hit = true; S.saveActive(); if (set().sound) beep(); }
+}
+const it0 = (w) => S.active.items[w.n];
+function stopWatch(keep) {
+  const w = S.active?.watch; if (!w) return; const sec = Math.floor((Date.now() - w.at) / 1000), it = it0(w), s = it?.sets[w.i];
+  S.active.watch = null; $('#watch').hidden = true; S.saveActive();
+  if (!keep || sec < 1 || !s) return;
+  s.sec = sec; touch(it); S.saveActive(); const l = editor(); redrawItem(l, w.n);
+  tickSet(w.n, w.i, l.el.querySelector(`.set[data-i="${w.n}"][data-s="${w.i}"] .vink`)); toast(`${fmtTime(sec)} ingevuld`);
+}
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { tick(); } });
 
 /* ── afronden ── */
@@ -302,19 +357,32 @@ const asTpl = (items) => items.map((i) => ({ ex: i.ex, n: Math.max(1, i.sets.fil
 function finishSheet() {
   const a = S.active, done = a.items.reduce((n, i) => n + i.sets.filter((s) => s.done).length, 0), open = a.items.reduce((n, i) => n + i.sets.filter((s) => !s.done).length, 0);
   if (!done) { ask('Nog geen sets afgevinkt', 'Er is niets om te bewaren. Wil je deze workout weggooien?', 'Weggooien', discard); return; }
-  openSheet('Workout afronden?', `<p>${plural(done, 'set', 'sets')} in ${plural(Math.max(1, Math.round((Date.now() - a.start) / 6e4)), 'minuut', 'minuten')}.${open ? ` ${plural(open, 'set is', 'sets zijn')} niet afgevinkt en ${open === 1 ? 'wordt' : 'worden'} niet bewaard.` : ''}</p><div class="knoppen"><button class="knop hoofd" data-a="finishYes">Afronden</button><button class="knop" data-a="sheetClose">Verder trainen</button></div>`);
+  openSheet('Workout afronden?', `<p>${plural(done, 'set', 'sets')} in ${plural(Math.max(1, Math.round((Date.now() - a.start) / 6e4)), 'minuut', 'minuten')}.${open ? ` ${plural(open, 'set is', 'sets zijn')} niet afgevinkt en ${open === 1 ? 'wordt' : 'worden'} niet bewaard.` : ''}</p><div class="knoppen"><button class="knop hoofd" data-a="finishCheck">Afronden</button><button class="knop" data-a="sheetClose">Verder trainen</button></div>`);
+}
+function oddSets() {
+  const out = [];
+  S.active.items.forEach((it, n) => {
+    const prev = Math.max(0, ...historyOf(it.ex, S.active.start, S.active.id).flatMap((h) => h.sets.map((s) => s.kg || 0)));
+    it.sets.forEach((s, i) => { if (!s.done) return; const f = L.odd(it.type, s, prev, it.sets.filter((x) => x !== s && x.done && L.isWork(x))); if (f) out.push({ n, i, f, it, s }); });
+  });
+  return out;
+}
+function finishCheck() {
+  const o = oddSets(); if (!o.length) return finish();
+  openSheet('Klopt dit wel?', `<p>${o.length === 1 ? 'Deze waarde lijkt' : 'Deze waardes lijken'} op een typefout.</p><ul class="opsom">${o.map((x) => `<li class="metrij"><span><b>${esc(exOf(x.it.ex).n)}</b><span>${x.s.t === 'w' ? 'Warming up set' : `Set ${x.it.sets.slice(0, x.i + 1).filter((y) => y.t !== 'w').length}`}: ${setText(x.s, cfgOf(x.it.ex), x.it.type)}</span></span><button class="knop klein" data-a="oddFix" data-i="${x.n}" data-s="${x.i}" data-veld="${x.f}">Aanpassen</button></li>`).join('')}</ul><button class="knop hoofd breed" data-a="finishYes">Klopt, afronden</button>`);
 }
 function clean(w) {
   return w.items.map((i) => { const sets = i.sets.filter((s) => s.done).map(({ done, ...s }) => s); const note = ov(i.ex).note; return { ex: i.ex, type: i.type, sets, ...(note ? { note } : {}) }; }).filter((i) => i.sets.length);
 }
 function finish() {
   const a = S.active, items = clean(a), planned = asTpl(a.items);
+  const done = a.items.map((it) => { const w = it.sets.filter((s) => s.t !== 'w'); return { ex: it.ex, all: isDone(it), n: w.filter((s) => s.done).length, of: w.length, line: sumLine(it, { ...cfgOf(it.ex), type: it.type }) }; }), warm = a.warm?.state === 'klaar' ? a.warm.what || '' : null;
   const w = { id: a.id, name: a.name.trim() || 'Workout', tpl: a.tpl, start: a.start, end: Date.now(), note: a.note.trim(), items, ...(a.warm?.state === 'klaar' ? { warm: a.warm.what || 'Gedaan' } : {}) };
   const tpl = DB().templates.find((t) => t.id === a.tpl);
   S.putWorkout(w); S.setActive(null); keepAwake(false); closeSheetQuiet(); $('#timer').hidden = true;
   navigator.storage?.persist?.().catch(() => {});
   layers.length = 0; drawLayers(); drawTab();
-  push(summaryLayer(w, tpl, planned, tpl ? structure(tpl.items) !== structure(planned) : true));
+  push(summaryLayer(w, tpl, planned, done, warm, tpl ? structure(tpl.items) !== structure(planned) : true));
 }
 function discard() { S.setActive(null); keepAwake(false); $('#timer').hidden = true; layers.length = 0; drawLayers(); drawTab(); }
 const RNAME = { e1: 'Geschatte 1RM', kg: 'Zwaarste gewicht', reps: 'Meeste reps', vol: 'Meeste volume', sec: 'Langste tijd', m: 'Verste afstand' };
@@ -329,8 +397,12 @@ const nSets = (w) => w.items.reduce((a, i) => a + i.sets.filter((s) => s.t !== '
 const mins = (w) => Math.max(1, Math.round((w.end - w.start) / 6e4));
 const facts = (w) => `<dl class="feiten"><div><dt>Duur</dt><dd>${mins(w)} min</dd></div><div><dt>Sets</dt><dd>${nSets(w)}</dd></div>${vol(w) ? `<div><dt>Volume</dt><dd>${big(L.toUnit(vol(w), set().unit))} ${set().unit}</dd></div>` : ''}</dl>`;
 function prList(w) { const p = prs(w); return p.length ? `<section><h2>${plural(p.length, 'record', 'records')}</h2><ul class="opsom">${p.map((x) => `<li><b>${esc(exOf(x.id).n)}</b><span>${RNAME[x.k]}: ${recFmt(x.k, x.v, cfgOf(x.id), x.type)}</span></li>`).join('')}</ul></section>` : ''; }
-function summaryLayer(w, tpl, planned, changed) {
-  return { kind: 'sum', w, planned, tpl, html: () => `<header class="laagkop"><span></span><h1>Klaar</h1><button class="tekstknop sterk" data-a="back">Sluiten</button></header><div class="inhoud"><p class="groot">${esc(w.name)}</p>${facts(w)}${prList(w)}
+function doneList(w, done, warm) {
+  const rec = new Set(prs(w).map((p) => p.id)), row = (ok, half, b, t, r) => `<li class="${ok ? 'ok' : half ? 'half' : 'niet'}"><span class="groenvink">${ok ? icon('check') : half ? icon('min') : ''}</span><span class="rij-tekst"><b>${b}</b><span>${t}</span></span>${r ? '<span class="recordlabel">Record</span>' : ''}</li>`;
+  return `<ul class="checks">${warm != null ? row(true, false, 'Full body warming up', esc(warm) || '5 minuten') : ''}${done.map((x) => row(x.all, x.n > 0, esc(exOf(x.ex).n), x.n ? (x.all ? x.line : `${x.n} van ${x.of} sets, ${x.line.split(', ').slice(1).join(', ')}`) : 'Overgeslagen', rec.has(x.ex))).join('')}</ul>`;
+}
+function summaryLayer(w, tpl, planned, done, warm, changed) {
+  return { kind: 'sum', w, planned, tpl, html: () => `<header class="laagkop"><span></span><h1>Klaar</h1><button class="tekstknop sterk" data-a="back">Sluiten</button></header><div class="inhoud"><p class="groot">${esc(w.name)}</p>${facts(w)}${doneList(w, done, warm)}${prList(w)}
   ${changed ? (tpl ? `<section class="vraag"><h2>Template bijwerken?</h2><p>Je trainde anders dan je template ${esc(tpl.name)}. Wil je de oefeningen, volgorde en sets van vandaag overnemen?</p><div class="knoppen"><button class="knop hoofd" data-a="sumUpdate">Bijwerken</button><button class="knop" data-a="sumKeep">Zo laten</button></div></section>` : `<section class="vraag"><h2>Bewaren als template?</h2><p>Dan start je deze workout de volgende keer met één tik.</p><button class="knop hoofd" data-a="sumSave">Bewaren als template</button></section>`) : ''}</div>` };
 }
 
@@ -354,7 +426,7 @@ const filt = { q: '', m: '', e: '', hidden: false, n: 60 };
 function useCount() { const c = new Map(); for (const w of DB().workouts) for (const i of w.items) c.set(i.ex, (c.get(i.ex) || 0) + 1); return c; }
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ');
 const NICK = { rdl: 'romanian deadlift', ohp: 'overhead press', pullup: 'pull up', pullups: 'pull up', chinup: 'chin up', pushup: 'push up', pushups: 'push up', ez: 'ez', bss: 'bulgarian split squat', skullcrusher: 'skull crusher', farmer: 'farmers', touwtjespringen: 'jump rope', fiets: 'bike', loopband: 'treadmill', bankdrukken: 'bench press', kniebuiging: 'squat', optrekken: 'pull up', opdrukken: 'push up' };
-const IDX = new Map(EX.map((e) => [e.id, norm(`${e.n} ${e.m} ${e.e} ${(e.s || []).join(' ')} ${e.m2 || ''}`)]));
+let idx = null; const IDX = { get: (id) => (idx ||= new Map(EX.map((e) => [e.id, norm(`${e.n} ${e.m} ${e.e} ${(e.s || []).join(' ')} ${e.m2 || ''}`)]))).get(id) };
 function findEx() {
   const words = norm(filt.q).trim().split(' ').filter(Boolean).flatMap((w) => (NICK[w] || w).split(' ')), use = useCount();
   const r = EX.filter((e) => (filt.hidden ? ov(e.id).hidden : !ov(e.id).hidden || use.has(e.id) && words.length) && (!filt.m || e.m === filt.m) && (!filt.e || e.e === filt.e) && words.every((w) => IDX.get(e.id).includes(w)));
@@ -445,8 +517,8 @@ function settingsLayer() {
   <section class="vlak"><h2>Rusttimer</h2><div class="twee">${tm('compound', 'Compound')}${tm('isolation', 'Isolatie')}</div>${tm('warmup', 'Na een warming up set')}<p class="uitleg">Dit zijn de standaardtijden. Per oefening kun je een eigen tijd invullen.</p>${sw('fullTimer', 'Timer meteen schermvullend')}${sw('sound', 'Piep als de rust voorbij is', 'Werkt alleen als de app open is')}</section>
   <section class="vlak"><h2>Je gegevens</h2><p class="uitleg">Alles staat alleen op deze telefoon. Verwijder je de app, dan ben je het kwijt. Bewaar daarom af en toe een backup, bijvoorbeeld in iCloud Drive.${DB().lastBackup ? ` Laatste backup: ${ago(DB().lastBackup)}.` : ''}</p><div class="knoppen"><button class="knop hoofd" data-a="backup">Backup maken</button><button class="knop" data-a="restore">Backup terugzetten</button></div><button class="knop breed" data-a="csv">Workouts exporteren als CSV</button><input type="file" id="file" accept=".json,application/json" hidden></section>
   <section class="vlak tekst"><h2>Zo rekent de app</h2>
-  <h3>Uit hoofdstuk 2 van Protocols</h3><ul><li>Eerst 5 minuten full body warming up.</li><li>Warming up sets op 40 procent (8 reps), 65 procent (6 reps) en bij zware sets ook 75 procent (3 reps) van je eerste werkset.</li><li>Compound: 6 tot 10 reps, 3 minuten rust. Isolatie: 8 tot 15 reps, 2 minuten rust.</li><li>Haal je in je eerste werkset de bovenkant, dan gaat het gewicht 5 procent omhoog. Zat je er ruim boven, dan tot 10 procent.</li><li>Haal je de bovenkant niet, dan is het doel één rep erbij.</li><li>Ga op elke werkset door tot het netjes niet meer lukt. Een drop set of hulp daarna hooguit 2 of 3 keer per workout.</li><li>Een sessie duurt ongeveer een uur, liever niet langer dan 80 minuten.</li><li>Elke 12 tot 16 weken een week rust.</li></ul>
-  <h3>Eigen aanvullingen</h3><ul><li>Isolatie krijgt één warming up set.</li><li>Na drie weken pauze herhaal je eerst je laatste niveau.</li><li>Carries gaan per 5 meter omhoog tot 40 meter, daarna komt er gewicht bij. Oefeningen op tijd gaan per 5 of 10 seconden.</li></ul>
+  <h3>Uit hoofdstuk 2 van Protocols</h3><ul><li>Eerst 5 minuten full body warming up.</li><li>Warming up sets op 40 procent (8 reps), 65 procent (6 reps) en bij zware sets ook 75 procent (3 reps) van je eerste werkset.</li><li>Compound: 6 tot 10 reps, 3 minuten rust. Isolatie: 8 tot 15 reps, 2 minuten rust.</li><li>Haal je in je beste werkset de bovenkant, dan gaat het gewicht 5 procent omhoog. Zat je er ruim boven, dan tot 10 procent.</li><li>Haal je de bovenkant niet, dan is het doel één rep erbij.</li><li>Ga op elke werkset door tot het netjes niet meer lukt. Een drop set of hulp daarna hooguit 2 of 3 keer per workout.</li><li>Een sessie duurt ongeveer een uur, liever niet langer dan 80 minuten.</li><li>Elke 12 tot 16 weken een week rust.</li></ul>
+  <h3>Eigen aanvullingen</h3><ul><li>Je doel rekent op je beste set van de vorige keer. Ging je in set 2 zwaarder, dan begin je de volgende keer meteen op dat gewicht.</li><li>Isolatie krijgt één warming up set.</li><li>Na drie weken pauze herhaal je eerst je laatste niveau.</li><li>Carries gaan per 5 meter omhoog tot 40 meter, daarna komt er gewicht bij. Oefeningen op tijd gaan per 5 of 10 seconden.</li></ul>
   <p class="uitleg">Het boek is algemeen advies. Gewrichtspijn is geen onderdeel van trainen: stop dan met die oefening en kies een andere. Ga bij squats en bankdrukken alleen tot falen met een spotter of veiligheidspinnen.</p></section></div>`; } };
 }
 function applyTheme() { document.documentElement.dataset.theme = set().theme; $('meta[name=theme-color]').content = set().theme === 'donker' ? '#1b2129' : '#e4e8ec'; }
@@ -478,7 +550,7 @@ function bindSwipe(root) {
   });
 }
 let swiped = 0;
-function delSet(n, i) { const l = editor(); l.w.items[n].sets.splice(i, 1); saveW(l); redrawItem(l, n); }
+function delSet(n, i) { const l = editor(); l.w.items[n].sets.splice(i, 1); touch(l.w.items[n]); saveW(l); redrawItem(l, n); }
 
 /* ════ acties ════ */
 function restSheet(id) {
@@ -510,13 +582,16 @@ const A = {
   tplSave: () => { const l = top(); if (!l.d.items.length) return toast('Voeg eerst een oefening toe'); l.d.name = l.d.name.trim() || nameTpl('Template'); const i = DB().templates.findIndex((t) => t.id === l.d.id); if (i >= 0) DB().templates[i] = l.d; else DB().templates.push(l.d); S.save(); pop(); toast('Template bewaard'); },
   order: orderSheet, move: (d) => { const it = sheet.items, n = +d.n; it.splice(n + +d.d, 0, it.splice(n, 1)[0]); sheet.show(); },
   // workout
-  openActive, minimize: pop, finish: finishSheet, finishYes: finish,
+  openActive, minimize: pop, finish: finishSheet, finishCheck, finishYes: finish,
+  oddFix: (d) => { const l = editor(), it = l.w.items[d.i]; closeSheetQuiet(); touch(it); it.folded = false; redrawItem(l, +d.i); const x = l.el.querySelector(`.set[data-i="${d.i}"][data-s="${d.s}"] [data-f="${d.veld}"]`); x.scrollIntoView({ block: 'center' }); x.focus({ preventScroll: true }); x.select(); },
   cancelW: () => ask('Workout weggooien?', 'Alles wat je in deze workout hebt ingevuld gaat weg. Dit kun je niet terugdraaien.', 'Weggooien', discard),
   itemAdd: () => { const l = editor(); push(pickLayer('Oefeningen', (ids) => { l.w.items.push(...ids.map((id) => (l.mode === 'live' ? newItem(id) : { ex: id, type: cfgOf(id).type, sets: [{ t: 'n', done: true }, { t: 'n', done: true }] }))); saveW(l); })); },
-  setAdd: (d) => { const l = editor(); l.w.items[d.i].sets.push({ t: 'n', ...(l.mode === 'past' ? { done: true } : {}) }); saveW(l); redrawItem(l, +d.i); },
+  unfold: (d) => { const l = editor(), it = l.w.items[d.i]; touch(it); it.folded = false; S.saveActive(); redrawItem(l, +d.i); },
+  watchStart: (d) => startWatch(+d.i), watchStop: () => stopWatch(true), watchCancel: () => stopWatch(false),
+  setAdd: (d) => { const l = editor(); touch(l.w.items[d.i]); l.w.items[d.i].sets.push({ t: 'n', ...(l.mode === 'past' ? { done: true } : {}) }); saveW(l); redrawItem(l, +d.i); },
   setDel: (d) => { closeSheetQuiet(); delSet(+d.i, +d.s); }, tick: (d, el) => tickSet(+d.i, +d.s, el),
   setMenu: (d) => { const s = editor().w.items[d.i].sets[d.s], I = { w: 'Telt niet mee in je doelen en records', n: 'Een gewone zware set', f: 'Doorgegaan nadat het netjes niet meer lukte', d: 'Direct door met minder gewicht, zonder rust' }; openSheet('Soort set', `<ul class="lijst">${['n', 'w', 'f', 'd'].map((t) => `<li><button class="rij t-${t}${s.t === t ? ' gekozen' : ''}" data-a="setType" data-i="${d.i}" data-s="${d.s}" data-t="${t}" aria-pressed="${s.t === t}"><span class="schijf">${{ n: '1', w: 'W', f: 'F', d: 'D' }[t]}</span><span class="rij-tekst"><b>${TNAME[t]}</b><span class="klein">${I[t]}</span></span></button></li>`).join('')}</ul><button class="tekstknop rood" data-a="setDel" data-i="${d.i}" data-s="${d.s}">Set verwijderen</button>`); },
-  setType: (d) => { const l = editor(); l.w.items[d.i].sets[d.s].t = d.t; saveW(l); closeSheetQuiet(); redrawItem(l, +d.i); if ('fd'.includes(d.t) && l.w.items.flatMap((i) => i.sets).filter((s) => s.t === 'f' || s.t === 'd').length === 4) toast('Dit is de vierde set voorbij falen. Het boek houdt het op 2 of 3 per workout.'); },
+  setType: (d) => { const l = editor(); l.w.items[d.i].sets[d.s].t = d.t; touch(l.w.items[d.i]); saveW(l); closeSheetQuiet(); redrawItem(l, +d.i); if ('fd'.includes(d.t) && l.w.items.flatMap((i) => i.sets).filter((s) => s.t === 'f' || s.t === 'd').length === 4) toast('Dit is de vierde set voorbij falen. Het boek houdt het op 2 of 3 per workout.'); },
   itemMenu: (d) => { const l = editor(), it = l.w.items[d.i]; openSheet(esc(exOf(it.ex).n), `<ul class="menu"><li><button data-a="exNote" data-ex="${it.ex}">Vaste notitie</button></li>${l.mode === 'live' ? `<li><button data-a="rest" data-ex="${it.ex}">Rusttijd</button></li>` : ''}<li><button data-a="exOpen" data-id="${it.ex}" data-t="ins">Doel, stapgrootte en warming up</button></li><li><button data-a="exOpen" data-id="${it.ex}" data-t="his">Eerdere sessies</button></li>${l.w.items.length > 1 ? '<li><button data-a="orderM">Volgorde aanpassen</button></li>' : ''}<li><button class="rood" data-a="itemDel" data-i="${d.i}">Oefening verwijderen</button></li></ul>`); },
   orderM: () => { closeSheetQuiet(); orderSheet(); },
   itemDel: (d) => { const l = editor(), go = () => { l.w.items.splice(d.i, 1); saveW(l); closeSheetQuiet(); drawLayer(l); }; if (l.w.items[d.i].sets.some((s) => s.done)) ask('Oefening verwijderen?', 'De sets die je hier hebt gedaan gaan ook weg.', 'Verwijderen', go); else go(); },
@@ -573,7 +648,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   const x = e.target, d = x.dataset;
   if (d.time !== undefined) { x.value = L.maskTime(x.value); x.setSelectionRange?.(x.value.length, x.value.length); }
-  if (d.f) { const r = x.closest('.set'), l = editor(), it = l.w.items[+r.dataset.i], s = it.sets[+r.dataset.s], v = parse(d.f, x.value, { ...cfgOf(it.ex), type: it.type }); if (v == null) delete s[d.f]; else s[d.f] = v; saveW(l); if (d.f === 'kg') refreshHints(l, +r.dataset.i); return; }
+  if (d.f) { const r = x.closest('.set'), l = editor(), it = l.w.items[+r.dataset.i], s = it.sets[+r.dataset.s], v = parse(d.f, x.value, { ...cfgOf(it.ex), type: it.type }); if (v == null) delete s[d.f]; else s[d.f] = v; touch(it); saveW(l); if (d.f === 'kg') refreshHints(l, +r.dataset.i); return; }
   if (x.id === 'q') { filt.q = x.value; filt.n = 60; refreshList(); }
   if (x.id === 'tplName') top().d.name = x.value;
   if (x.id === 'wName') { const l = editor(); l.w.name = x.value; saveW(l); }
@@ -622,5 +697,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !re) { re = true; location.reload(); } });
 }
 
-applyTheme(); drawTab();
-if (S.active) openActive();
+applyTheme();
+if (S.active) {
+  // Na het weggooien door iOS meteen terug naar waar je was, zonder eerst het startscherm te tekenen
+  const l = editLayer(S.active, 'live'); layers.push(l); drawLayers(); keepAwake(true);
+  try { l.el.scrollTop = +localStorage.getItem('overload.scroll') || 0; } catch { /* geen opslag */ }
+  if (S.active.watch) openWatch();
+  setTimeout(drawTab, 60);
+} else drawTab();
+const keepScroll = () => { const l = layers.find((x) => x.kind === 'live'); if (l) try { localStorage.setItem('overload.scroll', Math.round(l.el.scrollTop)); } catch { /* geen opslag */ } };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepScroll(); });
+addEventListener('pagehide', keepScroll);
