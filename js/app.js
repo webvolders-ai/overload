@@ -200,9 +200,9 @@ function itemHtml(it, n, w, mode) {
   return `<article class="oef v${f.length}${klaar ? ' afgerond' : ''}" data-i="${n}"><div class="oefkop"><span class="volgnr" aria-hidden="true">${klaar ? icon('check') : n + 1}</span><button class="oefnaam" data-a="exOpen" data-id="${it.ex}">${esc(exOf(it.ex).n)}</button>${mode === 'live' ? `<button class="chip" data-a="rest" data-ex="${it.ex}" aria-label="Rusttijd ${fmtTime(H.c.rest)}, aanpassen">${icon('klok')}${fmtTime(H.c.rest)}</button>` : ''}<button class="rond stil" data-a="itemMenu" data-i="${n}" aria-label="Meer opties">${icon('dots')}</button></div>
   ${o.note ? `<button class="notitie" data-a="exNote" data-ex="${it.ex}">${esc(o.note)}</button>` : ''}
   ${mode === 'live' ? goalBand(H.g, H.c, it) : ''}
-  <div class="set kopjes" aria-hidden="true"><div class="veeg"><span>set</span><span class="vorige">vorige</span>${f.map((x) => `<span>${head(x, H.c)}</span>`).join('')}<span></span></div></div>
+  <div class="set kopjes" aria-hidden="true"><div class="veeg"><span>set</span><span class="vorige">vorige</span>${f.map((x) => `<span${x === 'kg' || H.c.type === 'cd' && x === 'm' ? ' class="eenheid"' : ''}>${head(x, H.c)}</span>`).join('')}<span></span></div></div>
   ${setRows(it, n, w, mode, H)}
-  <div class="oefvoet">${watch ? `<button class="knop hoofd" data-a="watchStart" data-i="${n}">${icon('klok')}Stopwatch</button>` : ''}<button class="knop" data-a="setAdd" data-i="${n}">${icon('plus')}Set</button></div></article>`;
+  <div class="oefvoet">${watch ? `<button class="knop zacht" data-a="watchStart" data-i="${n}">${icon('klok')}Stopwatch</button>` : ''}<button class="knop" data-a="setAdd" data-i="${n}">${icon('plus')}Set toevoegen</button></div></article>`;
 }
 // Afgerond: alle werksets zijn afgevinkt, een overgeslagen warming up set telt niet mee
 const isDone = (it) => { const w = it.sets.filter((s) => s.t !== 'w'); return w.length > 0 && w.every((s) => s.done); };
@@ -238,13 +238,13 @@ function editLayer(w, mode) {
     kind: mode, mode, w,
     html() {
       const live = mode === 'live', w = this.w;
-      return `<header class="laagkop ${live ? 'live' : ''}">${live ? `<button class="rond" data-a="minimize" aria-label="Workout verkleinen">${icon('down')}</button><div class="klok"><span class="tijd" id="duur">${fmtTime((Date.now() - w.start) / 1000)}</span></div><button class="knop hoofd klein" data-a="finish">Afronden</button>` : `<button class="tekstknop" data-a="back">Annuleren</button><h1>Workout</h1><button class="tekstknop sterk" data-a="pastSave">Bewaren</button>`}</header>
+      return `<header class="laagkop ${live ? 'live' : ''}">${live ? `<button class="rond" data-a="minimize" aria-label="Workout verkleinen">${icon('down')}</button><div class="klok"><span class="tijd" id="duur">${fmtTime((Date.now() - w.start) / 1000)}</span></div><button class="knop groen klein" data-a="finish">Afronden</button>` : `<button class="tekstknop" data-a="back">Annuleren</button><h1>Workout</h1><button class="tekstknop sterk" data-a="pastSave">Bewaren</button>`}</header>
       <div class="inhoud"><input class="wnaam" id="wName" type="text" value="${esc(w.name)}" aria-label="Naam van de workout" maxlength="60" autocomplete="off">
       ${live ? `<p class="lang" id="lang" hidden>Je zit op 80 minuten. Volgens het boek is dit het moment om af te ronden.</p>${w.uitleg ? (w.items.every((i) => i.type === 'cd') ? `<p class="notitie">${esc(w.uitleg)}</p>` : `<details class="hint"><summary>Tip bij deze workout</summary><p>${esc(w.uitleg)}</p></details>`) : ''}${warmCard(w)}` : pastFields(w)}
       ${w.items.map((it, n) => itemHtml(it, n, w, mode)).join('')}
-      <button class="knop hoofd breed" data-a="itemAdd">Oefening toevoegen</button>
+      <button class="knop zacht breed" data-a="itemAdd">Oefening toevoegen</button>
       <label class="veld"><span>Notitie bij deze workout</span><textarea id="wNote" rows="2">${esc(w.note)}</textarea></label>
-      ${live ? `<button class="tekstknop rood midden" data-a="cancelW">Workout weggooien</button>` : ''}</div>`;
+      ${live ? `<button class="knop gevaar breed" data-a="cancelW">Workout weggooien</button>` : ''}</div>`;
     },
     after(el) { bindSwipe(el); if (mode === 'live') tick(); },
   };
@@ -521,7 +521,7 @@ function settingsLayer() {
   <h3>Eigen aanvullingen</h3><ul><li>Je doel rekent op je beste set van de vorige keer. Ging je in set 2 zwaarder, dan begin je de volgende keer meteen op dat gewicht.</li><li>Isolatie krijgt één warming up set.</li><li>Na drie weken pauze herhaal je eerst je laatste niveau.</li><li>Carries gaan per 5 meter omhoog tot 40 meter, daarna komt er gewicht bij. Oefeningen op tijd gaan per 5 of 10 seconden.</li></ul>
   <p class="uitleg">Het boek is algemeen advies. Gewrichtspijn is geen onderdeel van trainen: stop dan met die oefening en kies een andere. Ga bij squats en bankdrukken alleen tot falen met een spotter of veiligheidspinnen.</p></section></div>`; } };
 }
-function applyTheme() { document.documentElement.dataset.theme = set().theme; $('meta[name=theme-color]').content = set().theme === 'donker' ? '#1b2129' : '#e4e8ec'; }
+function applyTheme() { document.documentElement.dataset.theme = set().theme; $('meta[name=theme-color]').content = set().theme === 'donker' ? '#101114' : '#ffffff'; }
 
 /* ════ slepen en vegen ════ */
 function orderSheet() {
