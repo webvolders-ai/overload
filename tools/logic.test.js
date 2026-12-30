@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { config, plan, odd, warmupCount, warmupSet, maskTime, parseTime, parseNum, fmtNum, fmtTime, weeks, weekStreak, records, toCSV, DAY, LB } from '../js/logic.js';
+import { config, plan, muscleSets, odd, warmupCount, warmupSet, maskTime, parseTime, parseNum, fmtNum, fmtTime, weeks, weekStreak, records, toCSV, DAY, LB } from '../js/logic.js';
+import { mapMuscles } from '../js/body.js';
 const bench = { t: 'wr', c: 1, e: 'Barbell', m: 'Borst' }, lat = { t: 'wr', c: 0, e: 'Dumbbell', m: 'Schouders' };
 const now = Date.now(), H = (...ses) => ses.map((s, i) => ({ date: now - (i + 1) * 7 * DAY, sets: s.map(([kg, reps]) => ({ t: 'n', kg, reps })) }));
 const c = config(bench);
@@ -51,4 +52,16 @@ test('typefouten', () => {
   assert.equal(odd('wr', { kg: 65, reps: 9 }, 60), null); assert.equal(odd('wr', { kg: 20, reps: 9 }, 8), 'kg'); assert.equal(odd('wr', { kg: 14, reps: 9 }, 6), null);
   assert.equal(odd('wr', { kg: 250, reps: 8 }, 0, [{ kg: 25 }, { kg: 30 }]), 'kg'); assert.equal(odd('wr', { kg: 60, reps: 8 }, 60, [{ kg: 25 }, { kg: 45 }]), null);
   assert.equal(odd('wt', { sec: 3600 }), 'sec'); assert.equal(odd('wt', { sec: 41 }), null); assert.equal(odd('cd', { m: 5000, sec: 1700 }), null); assert.equal(odd('cd', { m: 50000, sec: 1700 }), 'm');
+});
+test('sets per spier', () => {
+  const E = { a: { m: 'Borst', s: ['Triceps', 'Schouders'] }, b: { m: 'Triceps', s: [] }, r: { m: 'Cardio', s: ['Kuiten'] } }, n = { t: 'n', kg: 1, reps: 1 };
+  const m = muscleSets([{ items: [{ ex: 'a', type: 'wr', sets: [{ t: 'w' }, n, n, { t: 'd' }] }, { ex: 'b', type: 'wr', sets: [n] }, { ex: 'r', type: 'cd', sets: [n] }] }], (id) => E[id]);
+  assert.equal(m.get('Borst').n, 2); assert.equal(m.get('Triceps').n, 2); assert.equal(m.get('Schouders').n, 1); assert.ok(!m.has('Kuiten')); assert.deepEqual(m.get('Triceps').ex.get('a'), { sets: 2, own: false });
+});
+test('schouders voor en achter', () => {
+  const f = (m, n, s = [], id = '') => { const e = mapMuscles({ id, m, n, s }); return [e.m, ...e.s].filter((x) => x.startsWith('Schouders')).map((x) => x.slice(10)).join(); };
+  for (const n of ['Reverse Pec Deck', 'Dumbbell Reverse Fly', 'Cable Face Pull', 'Lying Rear Delt Raise', 'Dumbbell Lying One-Arm Rear Lateral Raise', 'Cable Rope Rear-Delt Rows', 'Band Pull Apart']) assert.equal(f('Schouders', n), 'achterkant', n);
+  for (const n of ['Machine Lateral Raise', 'Seated Dumbbell Shoulder Press', 'Front Plate Raise', 'Arnold Press', 'Barbell Upright Row']) assert.equal(f('Schouders', n), 'voorkant', n);
+  assert.equal(f('Borst', 'Barbell Bench Press', ['Schouders', 'Triceps']), 'voorkant'); assert.equal(f('Bovenrug', 'Chest-Supported Machine Row', ['Lats']), 'achterkant'); assert.equal(f('Bovenrug', 'Bent Over Barbell Row', ['Schouders']), 'achterkant');
+  assert.equal(f('Lats', 'Wide-Grip Lat Pulldown', ['Schouders']), 'achterkant'); assert.equal(f('Onderarmen', 'Dead Hang', ['Schouders'], 'x_dead_hang'), '');
 });

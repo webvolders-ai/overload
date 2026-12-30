@@ -188,7 +188,17 @@ export function weekStart(t) {
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d.getTime();
 }
-const addWeeks = (ws, n) => { const d = new Date(ws); d.setDate(d.getDate() + 7 * n); return d.getTime(); };
+// Werksets per spier. De hoofdspier telt heel, een spier die meehelpt half. Cardio en stretchen tellen niet.
+export function muscleSets(workouts, exOf) {
+  const m = new Map(), add = (k, v, ex, own) => { const o = m.get(k) || { n: 0, ex: new Map() }, e = o.ex.get(ex) || { sets: 0, own }; o.n += v; e.sets += own ? v : v * 2; o.ex.set(ex, e); m.set(k, o); };
+  for (const w of workouts) for (const it of w.items) {
+    const e = exOf(it.ex), n = it.sets.filter(isWork).length;
+    if (!n || it.type === 'cd' || e.m === 'Cardio' || e.m === 'Stretch') continue;
+    add(e.m, n, it.ex, true); for (const s of new Set(e.s || [])) if (s !== e.m) add(s, n / 2, it.ex, false);
+  }
+  return m;
+}
+export const addWeeks = (ws, n) => { const d = new Date(ws); d.setDate(d.getDate() + 7 * n); return d.getTime(); };
 export function weeks(workouts, n, now = Date.now()) {
   const cur = weekStart(now), out = [];
   for (let i = n - 1; i >= 0; i--) { const a = addWeeks(cur, -i), b = addWeeks(a, 1); out.push({ start: a, count: workouts.filter((w) => w.start >= a && w.start < b).length }); }

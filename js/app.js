@@ -3,6 +3,7 @@ import { db, exOf, EX, ov, setOv, historyOf, uid } from './store.js';
 import * as L from './logic.js';
 import { fmtNum, fmtTime, TYPES } from './logic.js';
 import { line, bars, bindCharts } from './charts.js';
+import { bodyMap, muscleAt, mapMuscles, LEVELS } from './body.js';
 import { unlockAudio, beep, keepAwake, shareFile } from './device.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -511,12 +512,28 @@ function exSettings(id, e, c, h) {
 }
 
 /* ════ tab: voortgang ════ */
+// Spierkaart: werksets per spier in een week. Is deze week nog leeg, dan begint hij bij de vorige.
+const MAIN = ['Borst', 'Schouders voorkant', 'Schouders achterkant', 'Biceps', 'Triceps', 'Buik', 'Lats', 'Bovenrug', 'Billen', 'Quadriceps', 'Hamstrings', 'Kuiten'];
+let mapW = null, mapM = null; // hoeveel weken terug, en de aangetikte spier
+function muscleCard() {
+  const ws = DB().workouts; if (!ws.length) return '';
+  const cur = L.weekStart(Date.now()), inWeek = (n) => { const a = L.addWeeks(cur, -n), b = L.addWeeks(a, 1); return ws.filter((w) => w.start >= a && w.start < b); };
+  const back = mapW ?? (inWeek(0).length ? 0 : inWeek(1).length ? 1 : 0), start = L.addWeeks(cur, -back), sets = L.muscleSets(inWeek(back), (id) => mapMuscles(exOf(id))), count = (m) => sets.get(m)?.n || 0;
+  const oldest = L.weekStart(Math.min(...ws.map((w) => w.start))), miss = MAIN.filter((m) => !count(m)), num = (n) => `${fmtNum(n)} ${n === 1 ? 'set' : 'sets'}`;
+  const d = mapM && sets.get(mapM), who = d ? [...d.ex].sort((a, b) => b[1].own - a[1].own || b[1].sets - a[1].sets).map(([id, e]) => `<li><span>${esc(exOf(id).n)}</span><span>${plural(e.sets, 'set', 'sets')}${e.own ? '' : ', telt half'}</span></li>`).join('') : '';
+  return `<section class="vlak spierkaart"><div class="kalkop"><div><h2>Je spieren</h2><p class="uitleg">${back === 0 ? 'Deze week' : back === 1 ? 'Vorige week' : `${dateShort(start)} tot en met ${dateShort(L.addWeeks(start, 1) - L.DAY / 2)}`}</p></div><button class="rond" data-a="mapGo" data-n="${back + 1}" aria-label="Week eerder"${start <= oldest ? ' disabled' : ''}>${icon('back')}</button><button class="rond" data-a="mapGo" data-n="${back - 1}" aria-label="Week later"${back ? '' : ' disabled'}>${icon('chev')}</button></div>
+  <div data-a="mapTap">${bodyMap(count, mapM)}</div>
+  <ul class="legenda" aria-label="Kleuren, in werksets">${LEVELS.map(([c, t]) => `<li><span class="stip ${c}"></span>${t}</li>`).join('')}</ul>
+  <div class="spierinfo" aria-live="polite">${mapM ? `<p><b>${mapM}</b><b>${count(mapM) ? num(count(mapM)) : 'Geen sets'}</b></p>${who ? `<ul>${who}</ul>` : ''}` : `<p class="uitleg">Tik op een spier om te zien welke oefeningen meetellen.</p>`}</div>
+  ${sets.size && miss.length ? `<p class="uitleg">${back ? 'Niet getraind' : 'Nog niet getraind'}: ${miss.join(', ').toLowerCase()}.</p>` : sets.size ? '<p class="uitleg">Alle grote spiergroepen gehad.</p>' : '<p class="uitleg">Geen krachttraining in deze week.</p>'}</section>`;
+}
 function pageProgress() {
   const ws = DB().workouts, w12 = L.weeks(ws, 12), st = L.weekStreak(ws), use = useCount(), goal = set().weekGoal;
   const ids = (DB().pinned.length ? DB().pinned : [...use].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]).filter((id) => historyOf(id).length > 1));
   const now = w12[11].count;
   return `<header class="kop"><h1>Voortgang</h1><button class="rond" data-a="settings" aria-label="Instellingen">${icon('gear')}</button></header>
   <section class="vlak"><h2>${now >= goal ? 'Weekdoel gehaald' : `Deze week ${now} van ${goal}`}</h2><p class="uitleg">${st ? `${plural(st, 'week', 'weken')} op rij getraind, ${plural(ws.length, 'workout', 'workouts')} in totaal.` : ws.length ? `${plural(ws.length, 'workout', 'workouts')} in totaal. Met je volgende workout begint een nieuwe reeks.` : 'Je eerste workout zet de teller aan.'}</p>${bars(w12, goal)}</section>
+  ${muscleCard()}
   ${set().measure ? measureCard() : ''}
   ${ids.map((id) => `<section class="vlak"><h2><button class="oefnaam" data-a="exOpen" data-id="${id}">${esc(exOf(id).n)}</button></h2><p class="uitleg">${MNAME[METRICS[cfgOf(id).type][0]]}</p>${chartBox(id, METRICS[cfgOf(id).type][0])}</section>`).join('')}
   ${ids.length ? '' : `<p class="leeg">Grafieken van je oefeningen verschijnen hier zodra je iets twee keer hebt gedaan.</p>`}`;
@@ -538,7 +555,7 @@ function settingsLayer() {
   <section class="vlak"><h2>Je gegevens</h2><p class="uitleg">Alles staat alleen op deze telefoon. Verwijder je de app, dan ben je het kwijt. Bewaar daarom af en toe een backup, bijvoorbeeld in iCloud Drive.${DB().lastBackup ? ` Laatste backup: ${ago(DB().lastBackup)}.` : ''}</p><div class="knoppen"><button class="knop hoofd" data-a="backup">Backup maken</button><button class="knop" data-a="restore">Backup terugzetten</button></div><button class="knop breed" data-a="csv">Workouts exporteren als CSV</button><input type="file" id="file" accept=".json,application/json" hidden></section>
   <section class="vlak tekst"><h2>Zo rekent de app</h2>
   <h3>Uit hoofdstuk 2 van Protocols</h3><ul><li>Eerst 5 minuten full body warming up.</li><li>Warming up sets op 40 procent (8 reps), 65 procent (6 reps) en bij zware sets ook 75 procent (3 reps) van je eerste werkset.</li><li>Compound: 6 tot 10 reps, 3 minuten rust. Isolatie: 8 tot 12 reps, 2 minuten rust.</li><li>Haal je in een werkset de bovenkant, dan gaat het gewicht ongeveer 5 procent omhoog. Zat je er ruim boven, dan tot 10 procent.</li><li>Haal je de bovenkant niet, dan is het doel één rep erbij.</li><li>Ga op elke werkset door tot het netjes niet meer lukt. Een drop set of hulp daarna hooguit 2 of 3 keer per workout.</li><li>Een sessie duurt ongeveer een uur, liever niet langer dan 80 minuten.</li><li>Elke 12 tot 16 weken een week rust.</li></ul>
-  <h3>Eigen aanvullingen</h3><ul><li>Je krijgt nooit een doel boven 12 reps, en bij compound nooit boven 10. Haal je die grens, dan gaat het gewicht altijd omhoog, ook als de kleinste stap groot is. Je doel zakt dan mee in reps.</li><li>Je doel rekent op je beste set van de vorige keer. Ging je in set 2 zwaarder, dan begin je de volgende keer meteen op dat gewicht.</li><li>Isolatie krijgt één warming up set.</li><li>Na drie weken pauze herhaal je eerst je laatste niveau.</li><li>Carries gaan per 5 meter omhoog tot 40 meter, daarna komt er gewicht bij. Oefeningen op tijd gaan per 5 of 10 seconden.</li></ul>
+  <h3>Eigen aanvullingen</h3><ul><li>De spierkaart telt werksets per week. Het boek gaat uit van 4 tot 9 werksets per spiergroep. Een spier die alleen meehelpt telt half. Drukken en zijwaarts heffen tellen voor de voorkant van je schouders, rows en reverse flyes voor de achterkant.</li><li>Je krijgt nooit een doel boven 12 reps, en bij compound nooit boven 10. Haal je die grens, dan gaat het gewicht altijd omhoog, ook als de kleinste stap groot is. Je doel zakt dan mee in reps.</li><li>Je doel rekent op je beste set van de vorige keer. Ging je in set 2 zwaarder, dan begin je de volgende keer meteen op dat gewicht.</li><li>Isolatie krijgt één warming up set.</li><li>Na drie weken pauze herhaal je eerst je laatste niveau.</li><li>Carries gaan per 5 meter omhoog tot 40 meter, daarna komt er gewicht bij. Oefeningen op tijd gaan per 5 of 10 seconden.</li></ul>
   <p class="uitleg">Het boek is algemeen advies. Gewrichtspijn is geen onderdeel van trainen: stop dan met die oefening en kies een andere. Ga bij squats en bankdrukken alleen tot falen met een spotter of veiligheidspinnen.</p></section></div>`; } };
 }
 function applyTheme() { document.documentElement.dataset.theme = set().theme; $('meta[name=theme-color]').content = set().theme === 'donker' ? '#101114' : '#ffffff'; }
@@ -651,6 +668,8 @@ const A = {
   mergeEx: (d) => push(pickLayer('Verplaatsen naar', ([to]) => { const a = exOf(d.id), b = exOf(to); if (to === d.id) return; if (cfgOf(d.id).type !== cfgOf(to).type) return toast('Dat kan alleen met een oefening waar je hetzelfde invult'); ask('Sessies verplaatsen?', `Alle sessies van ${a.n} komen bij ${b.n} te staan. Ook in je templates. Dit kun je niet terugdraaien.`, 'Verplaatsen', () => { S.mergeExercise(d.id, to); if (S.active) { S.active.items.forEach((i) => { if (i.ex === d.id) i.ex = to; }); S.saveActive(); } redraw(); toast('Sessies verplaatst'); }); }, true)),
   pick: (d) => { const l = top(); if (l.single) { pop(); l.onDone([d.id]); return; } const i = l.pick.indexOf(d.id); i >= 0 ? l.pick.splice(i, 1) : l.pick.push(d.id); refreshList(); const b = $('[data-a=pickDone]', l.el); b.disabled = !l.pick.length; b.textContent = `Toevoegen${l.pick.length ? ` (${l.pick.length})` : ''}`; },
   pickDone: () => { const l = top(); l.onDone(l.pick); pop(); },
+  // spierkaart
+  mapGo: (d) => { mapW = +d.n; drawTab(); }, mapTap: (d, b, e) => { const m = muscleAt(e.clientX, e.clientY); mapM = m === mapM ? null : m; drawTab(); },
   // metingen
   measure: measureSheet,
   measureSave: () => { const kg = L.fromUnit(L.parseNum($('#mKg').value), set().unit), waist = L.parseNum($('#mWaist').value), bad = kg != null && (kg < 30 || kg > 300) || waist != null && (waist < 40 || waist > 200); if (kg == null && waist == null || bad) { $('#mErr').textContent = bad ? 'Dit getal kan niet kloppen. Controleer het even.' : 'Vul minstens één getal in.'; return; } const t = new Date().toDateString(); DB().measures = [{ date: Date.now(), kg, waist }, ...DB().measures.filter((x) => new Date(x.date).toDateString() !== t)]; S.save(); closeSheetQuiet(); drawTab(); toast('Meting bewaard'); },
@@ -666,7 +685,7 @@ const stamp = () => { const d = new Date(); return `${d.getFullYear()}${p2(d.get
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled || Date.now() - swiped < 60) return;
-  A[b.dataset.a]?.(b.dataset, b);
+  A[b.dataset.a]?.(b.dataset, b, e);
 });
 document.addEventListener('input', (e) => {
   const x = e.target, d = x.dataset;
