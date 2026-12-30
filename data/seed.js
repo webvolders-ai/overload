@@ -16,6 +16,13 @@ export const SEED_TEMPLATES = [
     { ex: 'x_machine_lateral_raise', n: 2 },
     { ex: 'machine_bench_press', n: 2 },
   ] },
+  { id: 'benen_1', name: 'Benen', items: [
+    { ex: 'leg_press', n: 2 },
+    { ex: 'leg_extensions', n: 2 },
+    { ex: 'seated_leg_curl', n: 2 },
+    { ex: 'x_hip_thrust_machine', n: 2 },
+    { ex: 'standing_calf_raises', n: 2 },
+  ] },
 ];
 // Extra oefeningen die nog niet in data/exercises.js staan.
 // Vorm: { id: 'x_naam', n: 'Naam', m: 'Borst', s: [], e: 'Machine', t: 'wr', c: 1, p: 150 }
