@@ -18,8 +18,8 @@ export const TYPES = {
 // Zonder deze velden is een set niet compleet
 export const REQUIRED = { wr: ['kg', 'reps'], bw: ['reps'], as: ['reps'], rp: ['reps'], tm: ['sec'], wt: ['sec'], wd: ['kg', 'm'], cd: ['sec'] };
 
-const STEPS = { Barbell: 2.5, 'EZ bar': 2.5, 'Smith machine': 2.5, Dumbbell: 2, Kabel: 2.5, Machine: 5, Kettlebell: 4 };
-const STEPS_LB = { Barbell: 5, 'EZ bar': 5, 'Smith machine': 5, Dumbbell: 5, Kabel: 5, Machine: 10, Kettlebell: 10 };
+const STEPS = { Barbell: 2.5, 'EZ bar': 2.5, 'Smith machine': 2.5, Dumbbell: 2, Kabel: 2.5, Machine: 2.5, Kettlebell: 4 };
+const STEPS_LB = { Barbell: 5, 'EZ bar': 5, 'Smith machine': 5, Dumbbell: 5, Kabel: 5, Machine: 5, Kettlebell: 10 };
 
 // Standaardwaarden per oefening. ov = wat de gebruiker zelf heeft ingesteld.
 export function config(ex, ov = {}, settings = {}) {
@@ -155,7 +155,9 @@ export function warmupSet(cfg, ex, workKg, i) {
   if (!workKg) return { reps: w.reps, pct: w.p };
   const u = toUnit(workKg, cfg.unit);
   const min = ex.e === 'Barbell' ? (cfg.unit === 'lb' ? 45 : 20) : cfg.step;
-  let kg = Math.max(min, roundTo(u * w.p, cfg.step));
+  // Voor een warming up op een machine hoef je geen los gewichtje te pakken
+  const step = ex.e === 'Machine' ? Math.max(cfg.step, cfg.unit === 'lb' ? 10 : 5) : cfg.step;
+  let kg = Math.max(min, roundTo(u * w.p, step));
   if (kg >= u) kg = u;
   return { kg: fromUnit(kg, cfg.unit), reps: w.reps, pct: w.p };
 }
