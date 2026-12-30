@@ -1,6 +1,6 @@
 // Alles staat in de opslag van de app op de telefoon. Er gaat niets naar een server.
 import { EXERCISES } from '../data/exercises.js';
-import { SEED_TEMPLATES, EXTRA_EXERCISES } from '../data/seed.js';
+import { SEED_TEMPLATES, EXTRA_EXERCISES, TWEAKS } from '../data/seed.js';
 
 const KEY = 'overload.data', ACTIVE = 'overload.active';
 const fresh = () => ({
@@ -19,7 +19,7 @@ function merge(d) {
   return o;
 }
 
-export const EX = [...EXERCISES, ...EXTRA_EXERCISES];
+export const EX = [...EXERCISES, ...EXTRA_EXERCISES].map((e) => (TWEAKS[e.id] ? { ...e, ...TWEAKS[e.id] } : e));
 export const exMap = new Map(EX.map((e) => [e.id, e]));
 export const exOf = (id) => exMap.get(id) || { id, n: 'Onbekende oefening', m: 'Overig', s: [], e: 'Overig', t: 'wr', c: 0 };
 
@@ -36,7 +36,15 @@ export function saveActive() {
 }
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-for (const t of SEED_TEMPLATES) if (!db.seeded.includes(t.id)) { db.templates.push(structuredClone(t)); db.seeded.push(t.id); save(); }
+for (const { rev, was, ...t } of structuredClone(SEED_TEMPLATES)) {
+  const key = rev ? `${t.id}@${rev}` : t.id;
+  if (db.seeded.includes(key)) continue;
+  const cur = db.templates.find((c) => c.id === t.id);
+  if (!cur) db.templates.push(t);
+  else if (JSON.stringify(cur.items) === JSON.stringify(was)) { cur.items = t.items; if (t.note) cur.note = t.note; }
+  else db.templates.push({ ...t, id: `${t.id}_${rev}`, name: `${t.name} nieuw` });
+  db.seeded.push(key); save();
+}
 
 export const ov = (id) => db.ex[id] || {};
 export function setOv(id, patch) {

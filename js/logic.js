@@ -36,8 +36,9 @@ export function config(ex, ov = {}, settings = {}) {
     type, unit, lo, hi, step, compound: c,
     rest: c ? r.compound ?? 180 : r.isolation ?? 120,
     restW: r.warmup ?? 90,
-    warm: 'auto',
+    warm: 'auto', cap: !!ex.cap,
   };
+  if (ex.cap) d.rest = 60;
   for (const k of ['lo', 'hi', 'step', 'rest', 'restW', 'warm']) if (ov[k] != null) d[k] = ov[k];
   if (d.hi < d.lo) d.hi = d.lo;
   return d;
@@ -115,6 +116,7 @@ export function plan(cfg, history, nSets, now = Date.now()) {
   if (cfg.type === 'rp') return { kind: 'reps', stall, sets: make((s) => ({ reps: (s.reps || 0) + 1 })) };
   const plusSec = (x) => x + (x < 60 ? 5 : 10);
   if (cfg.type === 'tm') return { kind: 'tijd', stall, sets: make((s) => ({ sec: plusSec(s.sec || 0) })) };
+  if (cfg.type === 'wt' && cfg.cap) return { kind: (first.sec || 0) >= hi ? 'max' : 'tijd', stall: false, sets: make((s) => ({ ...(s.kg ? { kg: s.kg } : {}), sec: Math.min(hi, plusSec(s.sec || 0)) })) };
   if (cfg.type === 'wt') {
     if ((first.sec || 0) >= hi) { const nw = K(U(first.kg) + step); return { kind: 'gewicht', add: step, stall, sets: make(() => ({ kg: nw, sec: lo })) }; }
     return { kind: 'tijd', stall, sets: make((s) => ({ ...(s.kg ? { kg: s.kg } : {}), sec: plusSec(s.sec || 0) })) };

@@ -83,7 +83,7 @@ function toast(msg, cls = '') { const t = $('#toast'); t.textContent = msg; t.cl
 const standalone = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const lastUse = (t) => DB().workouts.find((w) => w.tpl === t.id)?.start;
 function tips() {
-  const out = [], now = Date.now(), wk = L.weekStreak(DB().workouts), dis = DB().dismissed;
+  const out = [], now = Date.now(), wk = L.weekStreak(DB().workouts.filter((w) => w.items.some((i) => i.type !== 'cd'))), dis = DB().dismissed;
   if (window.PROEF) out.push(['', 'Dit is een voorproefje', 'Kijk rustig rond. Wat je hier invult gaat niet mee naar de echte app en backups werken hier niet.']);
   if (S.saveFailed) out.push(['', 'Opslaan lukt niet', 'De opslag van deze app is vol of staat uit. Maak nu een backup via Instellingen.', 'settings', 'Naar instellingen']);
   if (/iPhone|iPad|Android/.test(navigator.userAgent) && !standalone() && !dis.install && !window.PROEF) out.push(['install', 'Zet de app eerst op je beginscherm', 'Tik in Safari op Deel en kies Zet op beginscherm. Doe dit voordat je gaat loggen, want de app op je beginscherm heeft een eigen opslag.']);
@@ -105,7 +105,7 @@ function pageTrain() {
 }
 function tplSheet(id) {
   const t = DB().templates.find((x) => x.id === id);
-  openSheet(esc(t.name), `<ul class="opsom">${t.items.map((i) => { const c = cfgOf(i.ex), p = goalFor(i.ex, i.n); return `<li><b>${esc(exOf(i.ex).n)}</b><span>${plural(i.n, 'werkset', 'werksets')}${p.sets[0] && Object.keys(p.sets[0]).length ? `, doel ${setText(p.sets[0], c)}` : ', eerste keer'}</span></li>`; }).join('') || '<li>Nog geen oefeningen</li>'}</ul>
+  openSheet(esc(t.name), `${t.note ? `<p>${esc(t.note)}</p>` : ''}<ul class="opsom">${t.items.map((i) => { const c = cfgOf(i.ex), p = goalFor(i.ex, i.n); return `<li><b>${esc(exOf(i.ex).n)}</b><span>${cfgOf(i.ex).type === 'cd' ? 'Cardio' : plural(i.n, 'werkset', 'werksets')}${p.sets[0] && Object.keys(p.sets[0]).length ? `, doel ${setText(p.sets[0], c)}` : ', eerste keer'}</span></li>`; }).join('') || '<li>Nog geen oefeningen</li>'}</ul>
   <div class="knoppen"><button class="knop hoofd" data-a="tplStart" data-id="${id}">Workout starten</button><button class="knop" data-a="tplEdit" data-id="${id}">Aanpassen</button></div>
   <div class="knoppen klein-rij"><button class="tekstknop" data-a="tplCopy" data-id="${id}">Kopie maken</button><button class="tekstknop rood" data-a="tplDel" data-id="${id}">Verwijderen</button></div>`);
 }
@@ -133,9 +133,10 @@ function newItem(id, n = 2) {
   const c = cfgOf(id), g = goalFor(id, n), wn = L.warmupCount(c, g.sets[0]?.reps);
   return { ex: id, type: c.type, sets: [...Array.from({ length: wn }, () => ({ t: 'w' })), ...Array.from({ length: n }, () => ({ t: 'n' }))] };
 }
-function startWorkout(name, items = [], tpl = null) {
+function startWorkout(name, items = [], tpl = null, uitleg = '') {
+  const cardio = items.length && items.every((i) => cfgOf(i.ex).type === 'cd');
   unlockAudio(); closeSheetQuiet();
-  S.setActive({ id: uid(), name, tpl, start: Date.now(), note: '', items: items.map((i) => newItem(i.ex, i.n)), warm: { what: null, state: 'open' }, rest: null });
+  S.setActive({ id: uid(), name, tpl, start: Date.now(), note: '', items: items.map((i) => newItem(i.ex, i.n)), uitleg, warm: { what: null, state: cardio ? 'weg' : 'open' }, rest: null });
   openActive();
 }
 const closeSheetQuiet = () => { if (sheet) { sheet.onClose = null; closeSheet(); } };
@@ -170,6 +171,7 @@ function goalBand(g, c, it) {
     w = c.type === 'tm' || c.type === 'wt' ? `Kies iets wat je ${c.lo} tot ${c.hi} seconden volhoudt.` : c.type === 'wd' ? `Kies een gewicht waarmee je ${c.lo} tot ${c.hi} meter haalt.` : c.type === 'cd' ? 'Vul in wat je doet. De volgende keer zie je dit als vergelijking.' : c.type === 'rp' || c.type === 'bw' ? 'Doe zoveel reps als netjes lukt.' : `Kies een gewicht waarmee je ${c.lo} tot ${c.hi} reps haalt, tot het echt niet meer netjes gaat.`;
   } else if (g.kind === 'gewicht') w = it.type === 'as' ? `${fmtNum(-g.add)} ${u} minder hulp dan vorige keer` : `${fmtNum(g.add)} ${u} erbij, want je haalde de bovenkant van je doel`;
   else if (g.kind === 'reps') w = g.bigStep ? `Eén rep erbij per set. De volgende stap van ${fmtNum(c.step)} ${u} is meer dan 10 procent, dus eerst meer reps.` : 'Eén rep meer per set dan vorige keer';
+  else if (g.kind === 'max') w = `Je zit op ${fmtTime(c.hi)}. Langer hoeft niet.`;
   else if (g.kind === 'tijd') w = 'Iets langer volhouden dan vorige keer';
   else if (g.kind === 'afstand') w = '5 meter verder dan vorige keer';
   else if (g.kind === 'herhaal') w = `${g.days} dagen geleden. Pak eerst je oude niveau weer op.`;
@@ -218,7 +220,7 @@ function editLayer(w, mode) {
       const live = mode === 'live', w = this.w;
       return `<header class="laagkop ${live ? 'live' : ''}">${live ? `<button class="rond" data-a="minimize" aria-label="Workout verkleinen">${icon('down')}</button><div class="klok"><span class="tijd" id="duur">${fmtTime((Date.now() - w.start) / 1000)}</span></div><button class="knop hoofd klein" data-a="finish">Afronden</button>` : `<button class="tekstknop" data-a="back">Annuleren</button><h1>Workout</h1><button class="tekstknop sterk" data-a="pastSave">Bewaren</button>`}</header>
       <div class="inhoud"><input class="wnaam" id="wName" type="text" value="${esc(w.name)}" aria-label="Naam van de workout" maxlength="60" autocomplete="off">
-      ${live ? `<p class="lang" id="lang" hidden>Je zit op 80 minuten. Volgens het boek is dit het moment om af te ronden.</p>${warmCard(w)}` : pastFields(w)}
+      ${live ? `<p class="lang" id="lang" hidden>Je zit op 80 minuten. Volgens het boek is dit het moment om af te ronden.</p>${w.uitleg ? `<p class="notitie">${esc(w.uitleg)}</p>` : ''}${warmCard(w)}` : pastFields(w)}
       ${w.items.map((it, n) => itemHtml(it, n, w, mode)).join('')}
       <button class="knop hoofd breed" data-a="itemAdd">Oefening toevoegen</button>
       <label class="veld"><span>Notitie bij deze workout</span><textarea id="wNote" rows="2">${esc(w.note)}</textarea></label>
@@ -499,7 +501,7 @@ const A = {
   startEmpty: () => startWorkout(new Date().getHours() < 12 ? 'Ochtendtraining' : new Date().getHours() < 18 ? 'Middagtraining' : 'Avondtraining'),
   // templates
   tplNew: () => push(tplLayer({ id: uid(), name: '', items: [] }, true)), tplOpen: (d) => tplSheet(d.id),
-  tplStart: (d) => { const t = DB().templates.find((x) => x.id === d.id); if (S.active) { closeSheetQuiet(); toast('Rond eerst je lopende workout af'); return; } startWorkout(t.name, t.items, t.id); },
+  tplStart: (d) => { const t = DB().templates.find((x) => x.id === d.id); if (S.active) { closeSheetQuiet(); toast('Rond eerst je lopende workout af'); return; } startWorkout(t.name, t.items, t.id, t.note || ''); },
   tplEdit: (d) => { closeSheetQuiet(); push(tplLayer(DB().templates.find((x) => x.id === d.id), false)); },
   tplCopy: (d) => { const t = structuredClone(DB().templates.find((x) => x.id === d.id)); t.id = uid(); t.name = nameTpl(t.name); DB().templates.push(t); S.save(); closeSheetQuiet(); drawTab(); },
   tplDel: (d) => ask('Template verwijderen?', 'Je workouts in de geschiedenis blijven gewoon staan.', 'Verwijderen', () => { DB().templates = DB().templates.filter((x) => x.id !== d.id); S.save(); drawTab(); }),

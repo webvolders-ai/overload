@@ -79,6 +79,7 @@ h2{font-size:1.125rem;font-weight:700;line-height:1.25}h3{font-size:1rem;font-we
 .inhoud{max-width:600px;margin:0 auto;padding:16px 16px calc(var(--veilig-b) + 120px);display:flex;flex-direction:column;gap:16px}
 .groot{font-size:1.625rem;font-weight:800;font-stretch:106%;letter-spacing:-.01em;line-height:1.15}
 .wnaam{width:100%;background:none;border:0;border-bottom:1.5px solid transparent;border-radius:0;font-size:1.625rem;font-weight:800;font-stretch:106%;letter-spacing:-.01em;padding:2px 0}.wnaam:focus{outline:0;border-color:var(--blauw)}
+.inhoud>.notitie{background:var(--vlak);padding:12px 14px}
 .lang{background:var(--vlak);border-radius:10px;padding:10px 14px;font-weight:600}
 
 /* full body warming up */
