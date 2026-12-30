@@ -26,6 +26,14 @@ export const SEED_TEMPLATES = [
 ];
 // Extra oefeningen die nog niet in data/exercises.js staan.
 // Vorm: { id: 'x_naam', n: 'Naam', m: 'Borst', s: [], e: 'Machine', t: 'wr', c: 1, p: 150 }
-export const EXTRA_EXERCISES = [];
+export const EXTRA_EXERCISES = [
+  { id: 'x_wide_grip_row', n: 'Wide-Grip Seated Cable Row', m: 'Bovenrug', s: ['Lats', 'Biceps', 'Schouders'], e: 'Kabel', t: 'wr', c: 1, p: 49 },
+];
+// Rug A en Rug B wisselen elkaar af. A is de rugdag zoals hij was, in B is één oefening vervangen.
+// Templates met dezelfde rot staan als één kaart op het startscherm, met de versie die aan de beurt is.
+export const RUG_AB = {
+  key: 'rug_ab', rot: 'Rug', from: 'x_single_arm_lat_pulldown', to: x('x_wide_grip_row', 3),
+  a: [x('x_machine_lat_pulldown'), x('x_chest_supported_machine_row'), x('x_single_arm_lat_pulldown'), x('reverse_machine_flyes'), x('incline_dumbbell_curl'), x('standing_rope_crunch'), x('x_dead_hang', 1)],
+};
 // Eigenschappen die alleen in deze app bestaan. cap: niet verder opbouwen dan de bovenkant van het doel.
 export const TWEAKS = { x_dead_hang: { cap: 1 } };

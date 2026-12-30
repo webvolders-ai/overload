@@ -82,6 +82,10 @@ function toast(msg, cls = '') { const t = $('#toast'); t.textContent = msg; t.cl
 
 /* ════ tab: trainen ════ */
 const standalone = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+// Templates die elkaar afwisselen (zelfde rot). Aan de beurt is de versie na degene die je het laatst afrondde.
+const rotOf = (t) => (t.rot ? DB().templates.filter((x) => x.rot === t.rot) : [t]);
+const lastOf = (g) => { for (const w of DB().workouts) { const t = g.find((x) => x.id === w.tpl); if (t) return { t, at: w.start }; } return null; };
+const nextOf = (t) => { const g = rotOf(t), l = lastOf(g); return l ? g[(g.indexOf(l.t) + 1) % g.length] : g[0]; };
 const lastUse = (t) => DB().workouts.find((w) => w.tpl === t.id)?.start;
 function tips() {
   const out = [], now = Date.now(), wk = L.weekStreak(DB().workouts.filter((w) => w.items.some((i) => i.type !== 'cd'))), dis = DB().dismissed;
@@ -101,12 +105,13 @@ function pageTrain() {
   ${tips()}
   ${a ? '' : `<button class="knop hoofd breed" data-a="startEmpty">Lege workout starten</button>`}
   <section><div class="tussenkop"><h2>Templates</h2><button class="tekstknop" data-a="tplNew">Nieuwe template</button></div>
-  ${t.length ? `<ul class="lijst">${t.map((x) => `<li><button class="rij" data-a="tplOpen" data-id="${x.id}"><span class="rij-tekst"><b>${esc(x.name)}</b><span>${esc(x.items.map((i) => exOf(i.ex).n).join(', ')) || 'Nog geen oefeningen'}</span><span class="klein">${lastUse(x) ? `Laatst gedaan: ${ago(lastUse(x))}` : 'Nog niet gedaan'}</span></span>${icon('chev')}</button></li>`).join('')}</ul>`
+  ${t.length ? `<ul class="lijst">${t.filter((x) => rotOf(x)[0] === x).map((y) => { const g = rotOf(y), x = nextOf(y), v = lastOf(g); return `<li><button class="rij" data-a="tplOpen" data-id="${x.id}"><span class="rij-tekst"><b>${esc(x.name)}</b><span>${esc(x.items.map((i) => exOf(i.ex).n).join(', ')) || 'Nog geen oefeningen'}</span><span class="klein">${g.length > 1 ? (v ? `Aan de beurt. Vorige keer: ${esc(v.t.name)}, ${ago(v.at)}` : 'Aan de beurt') : lastUse(x) ? `Laatst gedaan: ${ago(lastUse(x))}` : 'Nog niet gedaan'}</span></span>${icon('chev')}</button></li>`; }).join('')}</ul>`
     : `<p class="leeg">Nog geen templates. Maak er één, of start een lege workout en bewaar die na afloop als template.</p>`}</section>`;
 }
 function tplSheet(id) {
   const t = DB().templates.find((x) => x.id === id);
-  openSheet(esc(t.name), `${t.note ? `<p>${esc(t.note)}</p>` : ''}<ul class="opsom">${t.items.map((i) => { const c = cfgOf(i.ex), p = goalFor(i.ex, i.n); return `<li><b>${esc(exOf(i.ex).n)}</b><span>${cfgOf(i.ex).type === 'cd' ? 'Cardio' : plural(i.n, 'werkset', 'werksets')}${p.sets[0] && Object.keys(p.sets[0]).length ? `, doel ${setText(p.sets[0], c)}` : ', eerste keer'}</span></li>`; }).join('') || '<li>Nog geen oefeningen</li>'}</ul>
+  const g = rotOf(t), nx = nextOf(t);
+  openSheet(esc(t.name), `${g.length > 1 ? `<div class="tabjes twee-tabs" role="tablist">${g.map((x) => `<button role="tab" data-a="tplOpen" data-id="${x.id}" aria-selected="${x === t}">${esc(x.name)}</button>`).join('')}</div><p>${esc(nx.name)} is aan de beurt. Ze wisselen elkaar elke keer af.</p>` : ''}${t.note ? `<p>${esc(t.note)}</p>` : ''}<ul class="opsom">${t.items.map((i) => { const c = cfgOf(i.ex), p = goalFor(i.ex, i.n); return `<li><b>${esc(exOf(i.ex).n)}</b><span>${cfgOf(i.ex).type === 'cd' ? 'Cardio' : plural(i.n, 'werkset', 'werksets')}${p.sets[0] && Object.keys(p.sets[0]).length ? `, doel ${setText(p.sets[0], c)}` : ', eerste keer'}</span></li>`; }).join('') || '<li>Nog geen oefeningen</li>'}</ul>
   <div class="knoppen"><button class="knop hoofd" data-a="tplStart" data-id="${id}">Workout starten</button><button class="knop" data-a="tplEdit" data-id="${id}">Aanpassen</button></div>
   <div class="knoppen klein-rij"><button class="tekstknop" data-a="tplCopy" data-id="${id}">Kopie maken</button><button class="tekstknop rood" data-a="tplDel" data-id="${id}">Verwijderen</button></div>`);
 }
@@ -612,7 +617,7 @@ const A = {
   tplNew: () => push(tplLayer({ id: uid(), name: '', items: [] }, true)), tplOpen: (d) => tplSheet(d.id),
   tplStart: (d) => { const t = DB().templates.find((x) => x.id === d.id); if (S.active) { closeSheetQuiet(); toast('Rond eerst je lopende workout af'); return; } startWorkout(t.name, t.items, t.id, t.note || ''); },
   tplEdit: (d) => { closeSheetQuiet(); push(tplLayer(DB().templates.find((x) => x.id === d.id), false)); },
-  tplCopy: (d) => { const t = structuredClone(DB().templates.find((x) => x.id === d.id)); t.id = uid(); t.name = nameTpl(t.name); DB().templates.push(t); S.save(); closeSheetQuiet(); drawTab(); },
+  tplCopy: (d) => { const t = structuredClone(DB().templates.find((x) => x.id === d.id)); t.id = uid(); delete t.rot; t.name = nameTpl(t.name); DB().templates.push(t); S.save(); closeSheetQuiet(); drawTab(); },
   tplDel: (d) => ask('Template verwijderen?', 'Je workouts in de geschiedenis blijven gewoon staan.', 'Verwijderen', () => { DB().templates = DB().templates.filter((x) => x.id !== d.id); S.save(); drawTab(); }),
   tplAdd: () => { const l = top(); push(pickLayer('Oefeningen', (ids) => l.d.items.push(...ids.map((ex) => ({ ex, n: 2 }))))); },
   tplN: (d) => { const i = top().d.items[d.i]; i.n = Math.max(1, Math.min(10, i.n + +d.d)); redraw(); }, tplItemDel: (d) => { top().d.items.splice(d.i, 1); redraw(); },

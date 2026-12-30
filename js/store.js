@@ -1,6 +1,6 @@
 // Alles staat in de opslag van de app op de telefoon. Er gaat niets naar een server.
 import { EXERCISES } from '../data/exercises.js';
-import { SEED_TEMPLATES, EXTRA_EXERCISES, TWEAKS } from '../data/seed.js';
+import { SEED_TEMPLATES, EXTRA_EXERCISES, TWEAKS, RUG_AB } from '../data/seed.js';
 
 const KEY = 'overload.data', ACTIVE = 'overload.active';
 const fresh = () => ({
@@ -43,6 +43,20 @@ for (const { rev, was, ...t } of structuredClone(SEED_TEMPLATES)) {
   if (!cur) db.templates.push(t);
   else if (JSON.stringify(cur.items) === JSON.stringify(was)) { cur.items = t.items; if (t.note) cur.note = t.note; }
   else db.templates.push({ ...t, id: `${t.id}_${rev}`, name: `${t.name} nieuw` });
+  db.seeded.push(key); save();
+}
+
+// Eenmalig: de rugtemplate wordt Rug A en krijgt een Rug B naast zich
+if (!db.seeded.includes(RUG_AB.key)) {
+  const { key, rot, from, to, a } = RUG_AB, std = SEED_TEMPLATES.find((t) => t.id === 'rug_1'), c = db.templates.filter((t) => t.id.startsWith('rug_1'));
+  let A = c.find((t) => t.id === db.workouts.find((w) => c.some((y) => y.id === w.tpl))?.tpl) || c.find((t) => t.items.some((i) => i.ex === from)) || c[0];
+  if (!A) { A = { id: 'rug_1', note: std.note, items: structuredClone(a) }; db.templates.unshift(A); }
+  // Nog de standaard template? Dan nemen we over wat er echt gedaan wordt. Een zelf aangepaste blijft zoals hij is.
+  if (JSON.stringify(A.items) === JSON.stringify(std.items)) A.items = structuredClone(a);
+  const items = structuredClone(A.items.some((i) => i.ex === from) ? A.items : a).map((i) => (i.ex === from ? { ...to } : i));
+  A.name = `${rot} A`; A.rot = rot;
+  db.templates.splice(db.templates.indexOf(A) + 1, 0, { id: 'rug_b', name: `${rot} B`, rot, ...(A.note ? { note: A.note } : {}), items });
+  for (const w of db.workouts) if (/^rug\b/i.test(w.name) && !db.templates.some((t) => t.id === w.tpl)) w.tpl = A.id;
   db.seeded.push(key); save();
 }
 
