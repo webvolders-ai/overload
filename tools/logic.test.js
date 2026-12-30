@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { config, plan, warmupCount, warmupSet, maskTime, parseTime, parseNum, fmtNum, fmtTime, weeks, weekStreak, records, toCSV, DAY, LB } from '../js/logic.js';
+const bench = { t: 'wr', c: 1, e: 'Barbell', m: 'Borst' }, lat = { t: 'wr', c: 0, e: 'Dumbbell', m: 'Schouders' };
+const now = Date.now(), H = (...ses) => ses.map((s, i) => ({ date: now - (i + 1) * 7 * DAY, sets: s.map(([kg, reps]) => ({ t: 'n', kg, reps })) }));
+const c = config(bench);
+test('standaard uit het boek', () => { assert.deepEqual([c.lo, c.hi, c.rest, c.restW], [6, 10, 180, 90]); const d = config(lat); assert.deepEqual([d.lo, d.hi, d.rest], [8, 15, 120]); });
+test('onder de top: elke set één rep erbij', () => { const p = plan(c, H([[80, 8], [80, 6]]), 2, now); assert.equal(p.kind, 'reps'); assert.deepEqual(p.sets, [{ kg: 80, reps: 9 }, { kg: 80, reps: 7 }]); });
+test('10 reps compound: gewicht omhoog, 5 procent', () => { const p = plan(c, H([[100, 10], [100, 8]]), 2, now); assert.equal(p.kind, 'gewicht'); assert.equal(p.add, 5); assert.deepEqual(p.sets, [{ kg: 105, reps: 8 }, { kg: 105, reps: 7 }]); });
+test('nooit meer dan 10 procent tenzij één stap', () => { for (let w = 25; w <= 200; w += 2.5) for (const r of [10, 11, 13, 20]) { const p = plan(c, H([[w, r]]), 1, now); assert.ok(p.kind === 'gewicht' && p.add / w <= 0.13, `${w} ${r} ${p.add}`); } });
+test('te grote stap: eerst meer reps', () => { const d = config(lat); let p = plan(d, H([[10, 15]]), 2, now); assert.equal(p.kind, 'reps'); assert.ok(p.bigStep); p = plan(d, H([[10, 18]]), 2, now); assert.equal(p.sets[0].kg, 12); });
+test('extra set krijgt doel van laatste set', () => assert.equal(plan(c, H([[80, 8]]), 3, now).sets.length, 3));
+test('na pauze herhalen', () => { const p = plan(c, [{ date: now - 30 * DAY, sets: [{ t: 'n', kg: 80, reps: 10 }] }], 2, now); assert.equal(p.kind, 'herhaal'); assert.equal(p.sets[0].reps, 10); });
+test('stilstand', () => { assert.ok(plan(c, H([[80, 8]], [[80, 8]], [[80, 8]]), 2, now).stall); assert.ok(!plan(c, H([[80, 9]], [[80, 8]], [[80, 8]]), 2, now).stall); assert.ok(!plan(c, H([[82.5, 7]], [[82.5, 6]], [[80, 10]]), 2, now).stall); });
+test('warming up en drop sets tellen niet mee', () => { const p = plan(c, [{ date: now - 7 * DAY, sets: [{ t: 'w', kg: 40, reps: 10 }, { t: 'n', kg: 80, reps: 7 }, { t: 'd', kg: 60, reps: 12 }] }], 1, now); assert.deepEqual(p.sets, [{ kg: 80, reps: 8 }]); });
+test('assisted: minder hulp is vooruitgang', () => { const a = config({ t: 'as', c: 1, e: 'Machine', m: 'Lats' }); const p = plan(a, H([[30, 10]]), 1, now); assert.equal(p.sets[0].kg, 25); });
+test('farmers walk', () => { const a = config({ t: 'wd', c: 1, e: 'Dumbbell', m: 'Onderarmen' }); const h = (m) => [{ date: now - DAY, sets: [{ t: 'n', kg: 30, m }] }]; assert.deepEqual(plan(a, h(30), 1, now).sets, [{ kg: 30, m: 35 }]); assert.deepEqual(plan(a, h(40), 1, now).sets, [{ kg: 32, m: 20 }]); });
+test('lbs blijft rond', () => { const l = config(bench, { unit: 'lb' }); const p = plan(l, H([[135 * LB, 10]]), 1, now); assert.equal(Math.round(p.sets[0].kg / LB * 100) / 100, 140); });
+test('warming up sets', () => {
+  assert.equal(warmupCount(c, 6), 3); assert.equal(warmupCount(c, 7), 3); assert.equal(warmupCount(c, 8), 2); assert.equal(warmupCount(config(lat), 12), 1); assert.equal(warmupCount({ ...c, warm: 'uit' }, 6), 0);
+  assert.deepEqual([0, 1, 2].map((i) => warmupSet(c, bench, 100, i)).map((s) => [s.kg, s.reps]), [[40, 8], [65, 6], [75, 3]]);
+  assert.equal(warmupSet(c, bench, 30, 0).kg, 20); assert.equal(warmupSet(c, bench, 20, 1).kg, 20);
+});
+test('invoer', () => { assert.equal(maskTime('130'), '1:30'); assert.equal(maskTime('0:05'), '0:05'); assert.equal(maskTime('90'), '0:90'); assert.equal(parseTime('0:90'), 90); assert.equal(maskTime('13000'), '1:30:00'); assert.equal(fmtTime(5400), '1:30:00'); assert.equal(parseNum('82,5'), 82.5); assert.equal(parseNum('abc'), null); assert.equal(fmtNum(82.5), '82,5'); });
+test('weken', () => { const w = [0, 3, 8, 15].map((d) => ({ start: now - d * DAY })); assert.equal(weeks(w, 12, now).length, 12); assert.ok(weekStreak(w, now) >= 3); });
+test('records', () => { const { r, hits } = records('wr', H([[85, 8]], [[80, 8]])); assert.equal(r.kg.v, 85); assert.ok(hits.get(now - 7 * DAY).has('e1')); });
+test('csv', () => { const s = toCSV([{ start: now, end: now + 36e5, name: 'A;B', items: [{ ex: 'x', type: 'wr', note: '=1+1', sets: [{ t: 'n', kg: 82.5, reps: 8 }] }] }], () => 'Bench'); assert.match(s, /"A;B";60;Bench;1;Werkset;82,5;8;;;104,5;'=1\+1/); });
